@@ -1,0 +1,5 @@
+# Runtime
+pyscard>=2.0
+
+# Build only (single-file exe)
+# pyinstaller

@@ -1,0 +1,21 @@
+# build artifacts
+build/
+dist/
+__pycache__/
+*.pyc
+
+# local experiment folders (not part of the repo)
+CardReader/
+FuelCardInspector/
+
+# machine-local reports / diagnostics
+card-report.html
+card-report.pdf
+CardReport-full.txt
+pcsc-*.ps1
+
+# editor / OS
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini
