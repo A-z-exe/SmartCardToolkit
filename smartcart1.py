@@ -476,7 +476,7 @@ class SmartCardApp:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("SmartCart v3 - Card Security Testing & Production Suite (a-z-exe)")
+        self.root.title("SmartCart v3 - Card Security Testing & Production Suite (@A-z-exe)")
         self.root.geometry("1120x820")
         self.root.minsize(940, 700)
         # try to set a professional icon
@@ -706,7 +706,6 @@ class SmartCardApp:
             ("Developer", "AmirHossein Zarei"),
             ("GitHub", "@A-z-exe"),
             ("Profile", "https://github.com/A-z-exe"),
-            ("Location", "Iran"),
         ]
         for k, v in rows:
             r = ttk.Frame(f)
