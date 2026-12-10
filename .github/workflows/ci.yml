@@ -47,16 +47,16 @@ jobs:
       - name: Run unit tests (Windows)
         run: python -m pytest -v
       - name: Build single-file exe
-        run: pyinstaller --noconfirm SmartCart1_v2.spec
+        run: pyinstaller --noconfirm SmartCardToolkit.spec
       - name: Smoke-launch the exe
         run: |
-          Start-Process -FilePath "dist\SmartCart1_v2.exe" -ArgumentList "" -PassThru |
+          Start-Process -FilePath "dist\SmartCardToolkit.exe" -ArgumentList "" -PassThru |
             ForEach-Object { Start-Sleep -Seconds 3; if (-not $_.HasExited) { "GUI launched OK" } }
       - name: Upload exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SmartCart1_v2-windows
-          path: dist\SmartCart1_v2.exe
+          name: SmartCardToolkit-windows
+          path: dist\SmartCardToolkit.exe
 
   release:
     name: Publish release (tag only)
@@ -68,12 +68,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: SmartCart1_v2-windows
+          name: SmartCardToolkit-windows
           path: dist
       - name: Create GitHub Release
         run: |
-          $body = "SmartCart v3 - ACR38 GUI, card library (1000+ models) and production spec sheets."
-          gh release create "${{ github.ref_name }}" "dist/SmartCart1_v2.exe" `
+          $body = "SmartCard Toolkit v3 - ACR38 GUI, 1000+ model card library and production spec sheets."
+          gh release create "${{ github.ref_name }}" "dist/SmartCardToolkit.exe" `
             -t "${{ github.ref_name }}" -f -n "$body"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
