@@ -1,4 +1,4 @@
-# SmartCart Toolkit
+# SmartCard Toolkit
 
 Professional smart-card PC/SC toolkit: a Tkinter **simulator/inspector** for USB
 readers (e.g. the ACS **ACR38**), a **data-driven card-identification library of
@@ -36,7 +36,7 @@ unavailable.
 
 ```powershell
 pip install pyscard
-python smartcart1.py
+python smartcard1.py
 ```
 
 Requires Windows 10/11 (or any OS with PC/SC), an ACR38 / PC/SC reader, and
@@ -47,7 +47,7 @@ dependency and still exposes the card library and production tabs.
 
 ```powershell
 pip install pyinstaller
-pyinstaller SmartCart1_v2.spec    # -> dist\SmartCart1_v2.exe
+pyinstaller SmartCardToolkit_v2.spec    # -> dist\SmartCardToolkit.exe
 ```
 
 `carddb/catalog.json` is bundled via the spec `datas` entry; `cardproduction`
@@ -58,7 +58,7 @@ is pure Python and is traced automatically.
 ## Module map
 
 ```
-smartcart1.py          Tkinter GUI (SmartCardApp). The only module that needs a reader.
+smartcard1.py          Tkinter GUI (SmartCardApp). The only module that needs a reader.
 cardlib.py             Pure PC/SC + ISO 7816 helpers: ATR/TLV parse, status words, hex utils.
 carddb/                Data-driven identification library.
   catalog.json           1079 model entries (21 families), ATR + AID patterns.
@@ -139,12 +139,11 @@ python -m pytest -v
 validation, test-plan generation, md/html rendering, sample round-trips). No
 reader or display is required.
 
-GitHub Actions (`.github/workflows/ci.yml`):
+GitHub Actions (`.github/workflows/`):
 
-- **test** — `pytest` on Python 3.9–3.12 plus a CLI smoke pass.
-- **build-exe** — on `main`/tags: builds `dist\SmartCart1_v2.exe` and uploads it
-  as an artifact.
-- **release** — on `v*` tags: creates a GitHub Release with the exe.
+- **ci.yml** — `pytest` on Python 3.9–3.12 plus a CLI smoke pass.
+- **release.yml** — on `v*` tags: builds `dist\SmartCardToolkit.exe` on Windows
+  and publishes it as a GitHub Release asset.
 
 ---
 
