@@ -289,13 +289,11 @@ class ChipModuleCanvas(tk.Canvas):
         self.has_card = present
         self.draw()
         if self.info_text is not None:
-            self.info_text.configure(state="normal")
             self.info_text.delete("1.0", tk.END)
             if present:
                 self.info_text.insert("1.0", "Click any contact pad (C1-C8) to see its role and whether a PIN is needed.")
             else:
                 self.info_text.insert("1.0", "No card - insert a card to enable the contact map.")
-            self.info_text.configure(state="disabled")
 
     def _on_click(self, e):
         if not self.has_card:
@@ -310,14 +308,12 @@ class ChipModuleCanvas(tk.Canvas):
         info = self.info_text
         if info is None:
             return
-        info.configure(state="normal")
         info.delete("1.0", tk.END)
         if name is None:
             info.insert("1.0", "Click any contact pad (C1-C8) to see its role and whether a PIN is needed.")
         else:
             title, desc = self.CONTACT_INFO[name]
             info.insert("1.0", title + "\n" + desc)
-        info.configure(state="disabled")
 
     def _on_motion(self, e):
         hover = self.has_card and any(t.startswith("pad_") for t in self.gettags(e.x, e.y))
@@ -386,6 +382,32 @@ class CardEvents(CardObserver):
 
 
 # ---------------------------------------------------------------------------
+# Design tokens (single source of truth for the dark, professional UI)
+# ---------------------------------------------------------------------------
+THEME = {
+    "BG":         "#0e1420",   # app background (deep navy-slate)
+    "SURFACE":    "#151d2b",   # raised fields / inputs
+    "SURFACE2":   "#1c2635",   # elevated fields (treeview, inputs)
+    "SURFACE3":   "#243146",   # hover
+    "CONSOLE_BG": "#0a0f18",    # darker log / console surfaces
+    "BORDER":     "#2b3a4f",   # outlines
+    "BORDER_LT":  "#3d5068",   # lighter outline
+    "TEXT":       "#e6edf3",   # primary text
+    "TEXT_DIM":   "#8b98a9",   # secondary text
+    "ACCENT":     "#4f9cf7",   # primary action / selection (blue)
+    "ACCENT_HOV": "#3d84e0",
+    "ACCENT_SOFT":"#243247",   # accent-tinted panel
+    "OK":         "#42c98a",
+    "WARN":       "#f5a623",
+    "ERR":        "#f05252",
+    "FONT":       ("Segoe UI", 10),
+    "FONT_TITLE": ("Segoe UI", 15, "bold"),
+    "FONT_SUB":   ("Segoe UI", 9),
+    "FONT_MONO":  ("Consolas", 10),
+}
+
+
+# ---------------------------------------------------------------------------
 # Main application
 # ---------------------------------------------------------------------------
 class SmartCardApp:
@@ -424,22 +446,151 @@ class SmartCardApp:
             self.log("pyscard missing: " + PYSCARD_ERR)
 
     # ---------------- UI ----------------
-    def _build(self):
-        style = ttk.Style()
+    def _apply_theme(self):
+        """Configure the dark, professional ttk look for every widget class.
+
+        Design decision: the whole app sits on a uniform dark BG; sections are
+        'outlined cards' (a 1px border + accent title) so interior labels never
+        clash with the card fill. Inputs / tables / consoles use raised tones.
+        """
+        P = THEME
+        style = ttk.Style(self.root)
         try:
             style.theme_use("clam")
         except Exception:
             pass
-        style.configure("TLabel", font=("Segoe UI", 10))
-        style.configure("Title.TLabel", font=("Segoe UI", 16, "bold"), foreground="#0b3d2e")
-        style.configure("Sub.TLabel", font=("Segoe UI", 9), foreground="#5c6b7a")
-        style.configure("Status.TLabel", font=("Segoe UI", 10, "bold"))
-        style.configure("Card.TButton", font=("Segoe UI", 10), padding=6)
 
-        top = ttk.Frame(self.root, padding=(14, 10))
+        self.root.configure(bg=P["BG"])
+        opt = self.root.option_add
+        opt("*Font", P["FONT"])
+        opt("*Background", P["BG"])
+        opt("*Foreground", P["TEXT"])
+        opt("*EntryBackground", P["SURFACE"])
+        opt("*EntryForeground", P["TEXT"])
+        opt("*EntryInsertbackground", P["ACCENT"])
+        opt("*HighlightColor", P["ACCENT"])
+        opt("*HighlightBackground", P["SURFACE"])
+        opt("*SelectBackground", P["ACCENT"])
+        opt("*SelectForeground", "white")
+        # combobox dropdown (Tk-drawn listbox)
+        opt("*TCombobox*Listbox.background", P["SURFACE"])
+        opt("*TCombobox*Listbox.foreground", P["TEXT"])
+        opt("*TCombobox*Listbox.selectBackground", P["ACCENT"])
+        opt("*TCombobox*Listbox.selectForeground", "white")
+        opt("*TMenu.background", P["SURFACE"])
+        opt("*TMenu.foreground", P["TEXT"])
+        opt("*TMenu.activeBackground", P["ACCENT"])
+        opt("*TMenu.activeForeground", "white")
+
+        # --- labels
+        style.configure("TLabel", background=P["BG"], foreground=P["TEXT"], font=P["FONT"])
+        style.configure("Title.TLabel", font=P["FONT_TITLE"], foreground=P["ACCENT"],
+                        background=P["BG"])
+        style.configure("Sub.TLabel", font=P["FONT_SUB"], foreground=P["TEXT_DIM"],
+                        background=P["BG"])
+        style.configure("Status.TLabel", font=("Segoe UI", 10, "bold"), foreground=P["TEXT"],
+                        background=P["BG"])
+
+        # --- frames / cards (LabelFrame = outlined card)
+        style.configure("TFrame", background=P["BG"])
+        style.configure("TLabelFrame", background=P["BG"], bordercolor=P["BORDER"],
+                        borderwidth=1, relief="solid", padding=(14, 12))
+        style.configure("TLabelframe.Label", font=("Segoe UI", 10, "bold"),
+                        foreground=P["ACCENT"], background=P["ACCENT_SOFT"],
+                        padding=(9, 2, 9, 2))
+        # accent-tinted card for primary panels
+        style.configure("Accent.TLabelFrame", background=P["ACCENT_SOFT"],
+                        bordercolor=P["ACCENT"], borderwidth=1, relief="solid",
+                        padding=(14, 12))
+        style.configure("Accent.TLabelframe.Label", foreground="#bfe0ff",
+                        background=P["ACCENT"], padding=(9, 2, 9, 2))
+
+        # --- notebook / tabs
+        style.configure("TNotebook", background=P["BG"], borderwidth=0, tabmargins=(6, 6, 6, 0))
+        style.configure("TNotebook.Tab", background=P["SURFACE"], foreground=P["TEXT_DIM"],
+                        font=("Segoe UI", 10, "bold"), padding=(16, 8), borderwidth=0)
+        style.map("TNotebook.Tab",
+                  background=[("selected", P["ACCENT"])],
+                  foreground=[("selected", "white"), ("!selected", P["TEXT_DIM"])])
+
+        # --- buttons
+        style.configure("TButton", background=P["SURFACE"], foreground=P["TEXT"],
+                        bordercolor=P["BORDER_LT"], relief="solid", borderwidth=1,
+                        padding=(14, 7), font=P["FONT"], focusthickness=0,
+                        focuscolor=P["ACCENT"])
+        style.map("TButton",
+                  background=[("active", P["SURFACE3"]), ("disabled", P["SURFACE"])],
+                  foreground=[("disabled", P["TEXT_DIM"])])
+        style.configure("Accent.TButton", background=P["ACCENT"], foreground="white",
+                        bordercolor=P["ACCENT"], relief="solid", borderwidth=1,
+                        padding=(16, 8), font=("Segoe UI", 10, "bold"))
+        style.map("Accent.TButton", background=[("active", P["ACCENT_HOV"])])
+
+        # --- entries / combobox
+        style.configure("TEntry", fieldbackground=P["SURFACE"], foreground=P["TEXT"],
+                        insertcolor=P["ACCENT"], bordercolor=P["BORDER_LT"],
+                        relief="solid", borderwidth=1, padding=7)
+        style.configure("TCombobox", fieldbackground=P["SURFACE"], background=P["SURFACE"],
+                        arrowcolor=P["TEXT_DIM"], bordercolor=P["BORDER_LT"],
+                        relief="solid", borderwidth=1, padding=7)
+        style.map("TCombobox",
+                  fieldbackground=[("readonly", P["SURFACE"])])
+        style.configure("TCombobox.PopdownButton", background=P["SURFACE3"],
+                        arrowcolor=P["TEXT_DIM"])
+
+        # --- checkbutton / radiobutton
+        style.configure("TCheckbutton", background=P["BG"], foreground=P["TEXT"],
+                        indicatorcolor=P["SURFACE"], indicatorbordercolor=P["BORDER_LT"],
+                        focuscolor=P["ACCENT"])
+        style.map("TCheckbutton", background=[("active", P["BG"])])
+        style.configure("TRadiobutton", background=P["BG"], foreground=P["TEXT"],
+                        indicatorcolor=P["SURFACE"], indicatorbordercolor=P["BORDER_LT"],
+                        focuscolor=P["ACCENT"])
+        style.map("TRadiobutton", background=[("active", P["BG"])])
+
+        # --- treeview
+        style.configure("Treeview", background=P["SURFACE"], fieldbackground=P["SURFACE"],
+                        foreground=P["TEXT"], rowheight=26, borderwidth=0, font=P["FONT"])
+        style.configure("Treeview.Heading", background=P["SURFACE3"], foreground=P["TEXT_DIM"],
+                        font=("Segoe UI", 9, "bold"), relief="flat", padding=(8, 5))
+        style.map("Treeview",
+                  background=[("selected", P["ACCENT"])],
+                  foreground=[("selected", "white")])
+
+        # --- scrollbar
+        style.configure("Vertical.TScrollbar", background=P["SURFACE3"],
+                        troughcolor=P["SURFACE"], bordercolor=P["SURFACE"],
+                        arrowcolor=P["TEXT_DIM"], relief="solid")
+        style.map("Vertical.TScrollbar", background=[("active", P["BORDER_LT"])])
+
+    def _console(self, widget, bg=None):
+        """Give a tk.Text / ScrolledText a dark monospace 'console' look."""
+        P = THEME
+        widget.configure(
+            bg=bg or P["CONSOLE_BG"], fg=P["TEXT"], insertbackground=P["ACCENT"],
+            selectbackground=P["ACCENT"], selectforeground="white",
+            relief="flat", highlightthickness=1, highlightbackground=P["BORDER"],
+            highlightcolor=P["ACCENT"], font=P["FONT_MONO"], padx=8, pady=6, wrap="word")
+        return widget
+
+    def _set_status(self, text, tone="idle"):
+        """Update the top-right status pill (tone: idle | ok | warn | err)."""
+        P = THEME
+        colors = {"idle": P["TEXT_DIM"], "ok": P["OK"], "warn": P["WARN"], "err": P["ERR"]}
+        dots = {"idle": "○", "ok": "●", "warn": "●", "err": "●"}
+        self.status_pill.configure(text="%s %s" % (dots[tone], text),
+                                   foreground=colors.get(tone, P["TEXT_DIM"]))
+
+    def _build(self):
+        self._apply_theme()
+
+        top = ttk.Frame(self.root, padding=(16, 12))
         top.pack(fill=tk.X)
-        ttk.Label(top, text="SmartCart v3", style="Title.TLabel").pack(side=tk.LEFT)
-        ttk.Label(top, text="Smart Card Security Testing Simulator", style="Sub.TLabel").pack(side=tk.LEFT, padx=12)
+        ttk.Label(top, text="SmartCart", style="Title.TLabel").pack(side=tk.LEFT)
+        ttk.Label(top, text="  v3 · Smart Card Security Testing & Production Suite",
+                  style="Sub.TLabel").pack(side=tk.LEFT, padx=10)
+        self.status_pill = ttk.Label(top, text="○ idle", style="Status.TLabel")
+        self.status_pill.pack(side=tk.RIGHT, padx=(0, 4))
 
         body = ttk.Frame(self.root, padding=(14, 4, 14, 14))
         body.pack(fill=tk.BOTH, expand=True)
@@ -449,13 +600,16 @@ class SmartCardApp:
         left.pack_propagate(False)
 
         # status box
-        st = ttk.LabelFrame(left, text="1 - Reader / Card status", padding=8)
+        st = ttk.LabelFrame(left, text="1 - Reader / Card status", padding=10)
         st.pack(fill=tk.X)
-        self.reader_lbl = ttk.Label(st, text="Reader: scanning...", style="Status.TLabel", foreground="#b00020")
+        self.reader_lbl = ttk.Label(st, text="Reader: scanning...",
+                                    style="Status.TLabel", foreground=THEME["WARN"])
         self.reader_lbl.pack(anchor="w")
-        self.card_lbl = ttk.Label(st, text="Card: --", style="Status.TLabel", foreground="#b00020")
+        self.card_lbl = ttk.Label(st, text="Card: --",
+                                  style="Status.TLabel", foreground=THEME["TEXT_DIM"])
         self.card_lbl.pack(anchor="w", pady=(2, 0))
-        self.chip_lbl = ttk.Label(st, text="Chip: --", foreground="#0a6b4a", wraplength=270, justify="left")
+        self.chip_lbl = ttk.Label(st, text="Chip: --", foreground=THEME["TEXT_DIM"],
+                                  wraplength=270, justify="left", font=THEME["FONT_SUB"])
         self.chip_lbl.pack(anchor="w", pady=(4, 0))
 
         # module selector
@@ -477,7 +631,7 @@ class SmartCardApp:
         # log
         lg = ttk.LabelFrame(left, text="Log", padding=6)
         lg.pack(fill=tk.BOTH, expand=True, pady=(10, 0))
-        self.logbox = scrolledtext.ScrolledText(lg, height=8, font=("Consolas", 9))
+        self.logbox = self._console(scrolledtext.ScrolledText(lg, height=8))
         self.logbox.pack(fill=tk.BOTH, expand=True)
         self._attach_copy_menu(self.logbox)
         lbtns = ttk.Frame(lg); lbtns.pack(fill=tk.X, pady=(4, 0))
@@ -499,11 +653,9 @@ class SmartCardApp:
         chipf.pack(fill=tk.X, pady=(6, 0))
         self.chip_view = ChipModuleCanvas(chipf)
         self.chip_view.pack(fill=tk.X)
-        self.chip_info = tk.Text(chipf, height=4, font=("Segoe UI", 9),
-                                 bg="#0d141c", fg="#d7e2ee", relief="flat",
-                                 wrap="word")
+        self.chip_info = self._console(tk.Text(chipf, height=4, wrap="word"))
         self.chip_info.pack(fill=tk.X, pady=(6, 0))
-        self.chip_info.configure(state="disabled")
+        self.chip_info.bind("<Key>", lambda e: "break")  # read-only, stay 'normal' so bg stays dark
         self.chip_info.insert("1.0", "No card - insert a card to enable the contact map.")
         self.chip_view.info_text = self.chip_info
         ttk.Label(sim, text="The terminal emulates the card's native slot. PIN unlocks chip reading.",
@@ -516,7 +668,7 @@ class SmartCardApp:
         self.apps_frame = ttk.Frame(an)
         self.apps_frame.pack(fill=tk.X, pady=(8, 4))
         ttk.Label(an, text="5 - Selected section details:", style="Status.TLabel").pack(anchor="w", pady=(6, 0))
-        self.detail = scrolledtext.ScrolledText(an, height=14, font=("Consolas", 9))
+        self.detail = self._console(scrolledtext.ScrolledText(an, height=14))
         # read-only but still selectable/copyable (allow Ctrl+C and Ctrl+A only)
         self.detail.bind("<Key>", lambda e: None if ((e.state & 0x4) and e.keysym.lower() in ("c", "a")) else "break")
         self.detail.pack(fill=tk.BOTH, expand=True, pady=(4, 0))
@@ -531,7 +683,7 @@ class SmartCardApp:
         self.apdu_var = tk.StringVar(value="00 A4 00 00 02 3F 00")
         ttk.Entry(row, textvariable=self.apdu_var).pack(side=tk.LEFT, fill=tk.X, expand=True)
         ttk.Button(row, text="Send", command=self._send_raw).pack(side=tk.LEFT, padx=4)
-        self.rawout = scrolledtext.ScrolledText(tools, font=("Consolas", 9), height=16)
+        self.rawout = self._console(scrolledtext.ScrolledText(tools, height=16))
         self.rawout.pack(fill=tk.BOTH, expand=True)
 
         # tab 3b: card library (1000+ models) - search the catalog
@@ -569,8 +721,9 @@ class SmartCardApp:
             pass  # refreshed on card insert via _lib_identify()
         libid = ttk.LabelFrame(lib, text="Identify inserted card", padding=8)
         libid.pack(fill=tk.BOTH, expand=True, pady=(8, 0))
-        self.lib_ident = scrolledtext.ScrolledText(libid, font=("Consolas", 9), height=8)
+        self.lib_ident = self._console(scrolledtext.ScrolledText(libid, height=8))
         self.lib_ident.pack(fill=tk.BOTH, expand=True)
+        self.lib_ident.bind("<Key>", lambda e: "break")  # read-only, stay 'normal'
         self._attach_copy_menu(self.lib_ident)
         self.lib_ident.insert("1.0", "Insert a card - matches appear here.\n")
 
@@ -578,7 +731,7 @@ class SmartCardApp:
         wr = ttk.Frame(self.nb, padding=8)
         self.nb.add(wr, text=" Write ")
         ttk.Label(wr, text="Only for blank / programmable cards you own. Issued fuel/bank cards reject writes (6982).",
-                  foreground="#8a5a00", wraplength=760, justify="left").pack(anchor="w")
+                  foreground=THEME["WARN"], wraplength=760, justify="left").pack(anchor="w")
 
         iso = ttk.LabelFrame(wr, text="ISO 7816 write", padding=8)
         iso.pack(fill=tk.X, pady=(8, 4))
@@ -648,7 +801,7 @@ class SmartCardApp:
                              "(80 5C) only succeeds with issuer keys / SAM.",
                    style="Sub.TLabel", wraplength=720, justify="left").pack(anchor="w", pady=(4, 0))
 
-        self.write_out = scrolledtext.ScrolledText(wr, font=("Consolas", 9), height=10)
+        self.write_out = self._console(scrolledtext.ScrolledText(wr, height=10))
         self.write_out.pack(fill=tk.BOTH, expand=True, pady=(8, 0))
 
         # tab 5: production order (spec sheet for a card batch)
@@ -705,14 +858,17 @@ class SmartCardApp:
             return []
 
     def _refresh_reader(self):
+        P = THEME
         if not HAS_PYSCARD:
-            self.reader_lbl.configure(text="Reader: pyscard missing", foreground="#b00020")
+            self.reader_lbl.configure(text="Reader: pyscard missing", foreground=P["ERR"])
+            self._set_status("pyscard missing", "err")
             return
         rl = self._readers()
         if not rl:
-            self.reader_lbl.configure(text="Reader: NOT FOUND", foreground="#b00020")
-            self.card_lbl.configure(text="Card: no reader", foreground="#b00020")
+            self.reader_lbl.configure(text="Reader: NOT FOUND", foreground=P["ERR"])
+            self.card_lbl.configure(text="Card: no reader", foreground=P["ERR"])
             self.reader = None
+            self._set_status("no reader", "err")
             return
         chosen = None
         for r in rl:
@@ -720,7 +876,8 @@ class SmartCardApp:
                 chosen = r
                 break
         self.reader = chosen or rl[0]
-        self.reader_lbl.configure(text="Reader: %s" % self.reader, foreground="#0a7a28")
+        self.reader_lbl.configure(text="Reader: %s" % self.reader, foreground=P["OK"])
+        self._set_status("reader ready", "ok")
         self.log("Reader detected: %s" % self.reader)
         if self.monitor is None:
             try:
@@ -755,8 +912,10 @@ class SmartCardApp:
         self.root.after(250, self._poll)
 
     def _on_insert(self):
+        P = THEME
         self.card_present = True
-        self.card_lbl.configure(text="Card: INSERTED", foreground="#0a7a28")
+        self.card_lbl.configure(text="Card: INSERTED", foreground=P["OK"])
+        self._set_status("card in reader", "ok")
         self.log("Card inserted.")
         self.nb.select(0)
         self.canvas.animate_insert(done=lambda: self.analyse_card())
@@ -770,15 +929,18 @@ class SmartCardApp:
             lib = carddb_match_lines(self.atr)
             self.chip_lbl.configure(
                 text="Chip: %s\n%s" % (guess_chip(self.atr),
-                                      lib[0] if lib else "not in catalog"))
+                                      lib[0] if lib else "not in catalog"),
+                foreground=THEME["OK"])
             self._lib_identify()
             self.chip_view.set_card(self.atr, True)
         except Exception as e:
             self.log("ATR read failed: %s" % e)
 
     def _on_remove(self):
+        P = THEME
         self.card_present = False
-        self.card_lbl.configure(text="Card: REMOVED", foreground="#b00020")
+        self.card_lbl.configure(text="Card: REMOVED", foreground=P["TEXT_DIM"])
+        self._set_status("no card", "idle")
         self.log("Card removed.")
         self.conn = None
         self.apps = []
@@ -857,7 +1019,7 @@ class SmartCardApp:
                 d, b1, b2 = self._tx([0x80, 0xCA, 0x00, 0x42, 0x00], "Block check (80 CA)")
                 if b1 == 0x93:
                     ttk.Label(self.apps_frame, text="CARD DEACTIVATED / OUT OF SERVICE (93%02X)" % b2,
-                              foreground="#b00020", style="Status.TLabel").pack(anchor="w")
+                              foreground=THEME["ERR"], style="Status.TLabel").pack(anchor="w")
                     self._detail(
                         "CARD DEACTIVATED / OUT OF SERVICE\n\n"
                         "The chip is alive (valid ATR, same family as the fuel card) but the\n"
@@ -871,7 +1033,7 @@ class SmartCardApp:
                     self.nb.select(1)
                     return
                 ttk.Label(self.apps_frame, text="No PBOC applications found - running non-standard chip identification...",
-                          foreground="#8a5a00").pack(anchor="w")
+                          foreground=THEME["WARN"]).pack(anchor="w")
                 self.root.after(300, self.identify_chip)
             for name, label, aid in apps:
                 b = ttk.Button(self.apps_frame, text="%s  [%s]" % (name, label or "no label"),
@@ -965,11 +1127,9 @@ class SmartCardApp:
             box = self.lib_ident
         except Exception:
             return
-        box.configure(state="normal")
         box.delete("1.0", tk.END)
         if _CARDB is None:
             box.insert("1.0", "carddb library not loaded (catalog.json missing).\n")
-            box.configure(state="disabled")
             return
         aids = []
         try:
@@ -999,7 +1159,6 @@ class SmartCardApp:
                 box.insert(tk.END, "\nNo catalog match (proprietary ATR).\n")
         else:
             box.insert("1.0", "Insert a card - matches appear here.\n")
-        box.configure(state="disabled")
 
     def _lib_search(self, all_rows=False):
         """Fill the library Treeview from the search box (live)."""
@@ -1116,8 +1275,9 @@ class SmartCardApp:
 
         pvf = ttk.LabelFrame(right, text="Preview (spec sheet)", padding=6)
         pvf.pack(fill=tk.BOTH, expand=True, pady=(8, 0))
-        self.prod_preview = scrolledtext.ScrolledText(pvf, font=("Consolas", 9), height=12)
+        self.prod_preview = self._console(scrolledtext.ScrolledText(pvf, height=12))
         self.prod_preview.pack(fill=tk.BOTH, expand=True)
+        self.prod_preview.bind("<Key>", lambda e: "break")  # read-only preview
         self._attach_copy_menu(self.prod_preview)
         pbtns = ttk.Frame(pvf); pbtns.pack(fill=tk.X, pady=(4, 0))
         ttk.Button(pbtns, text="Generate .md", command=lambda: self._prod_save("md")).pack(side=tk.LEFT)
@@ -1166,12 +1326,9 @@ class SmartCardApp:
     def _prod_refresh_preview(self):
         try:
             spec = self._prod_collect()
-            self.prod_preview.configure(state="normal")
             self.prod_preview.delete("1.0", tk.END)
             self.prod_preview.insert("1.0", _CARDPROD.to_markdown(spec))
-            self.prod_preview.configure(state="disabled")
         except Exception as e:
-            self.prod_preview.configure(state="normal")
             self.prod_preview.delete("1.0", tk.END)
             self.prod_preview.insert("1.0", "preview error: %s" % e)
 
@@ -1258,6 +1415,7 @@ class SmartCardApp:
         self.pin_dialog_open = True
         self.log("PIN dialog opened (module: %s)." % self.module.get())
         d = tk.Toplevel(self.root)
+        d.configure(bg=THEME["BG"])
         d.title("Card PIN / Password - %s" % self.module.get())
         d.geometry("400x270")
         d.transient(self.root)
@@ -1265,7 +1423,7 @@ class SmartCardApp:
         d.protocol("WM_DELETE_WINDOW", lambda: self._close_pin(d))
         if not self.card_present:
             ttk.Label(d, text="No card detected. Insert the card, then verify.",
-                      foreground="#b00020", wraplength=360).pack(anchor="w", padx=14, pady=(10, 0))
+                      foreground=THEME["ERR"], wraplength=360).pack(anchor="w", padx=14, pady=(10, 0))
         ttk.Label(d, text="Enter card PIN", style="Status.TLabel").pack(anchor="w", padx=14, pady=(12, 4))
         row = ttk.Frame(d); row.pack(fill=tk.X, padx=14)
         ttk.Label(row, text="PIN:", width=8).pack(side=tk.LEFT)
@@ -1277,7 +1435,7 @@ class SmartCardApp:
         ttk.Radiobutton(row2, text="ASCII", variable=fmt, value="ASCII").pack(side=tk.LEFT, padx=4)
         ttk.Radiobutton(row2, text="HEX", variable=fmt, value="HEX").pack(side=tk.LEFT)
         ttk.Label(d, text="Wrong PIN may decrement the retry counter and lock the card.",
-                  foreground="#8a5a00", wraplength=340).pack(anchor="w", padx=14, pady=8)
+                  foreground=THEME["WARN"], wraplength=340).pack(anchor="w", padx=14, pady=8)
 
         def do_verify():
             raw = pin.get().strip()
