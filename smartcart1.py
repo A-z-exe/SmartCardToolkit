@@ -25,6 +25,7 @@ explicit confidence level. See README.md / carddb/generator.py.
 import queue
 import threading
 import traceback
+import webbrowser
 from datetime import datetime
 
 import tkinter as tk
@@ -94,10 +95,16 @@ class DeviceCanvas(tk.Canvas):
     """Draws a simplified terminal and animates the card insertion."""
 
     def __init__(self, master):
-        super().__init__(master, bg="#0f1720", highlightthickness=0, height=300)
+        super().__init__(master, bg=THEME["CANVAS_BG"], highlightthickness=0,
+                         height=300)
         self.module = "auto"
         self.card_at = 0.0
         self.animating = False
+        self.draw()
+
+    def retheme(self):
+        """Re-apply the active palette's canvas colors (live theme switch)."""
+        self.configure(bg=THEME["CANVAS_BG"])
         self.draw()
 
     def set_module(self, module):
@@ -141,9 +148,9 @@ class DeviceCanvas(tk.Canvas):
         else:
             self._draw_generic()
 
-    def _label(self, text, color="#7fd1ae"):
+    def _label(self, text, color=None):
         self.create_text(self.winfo_width() // 2 or 320, 22, text=text,
-                         fill=color, font=("Segoe UI", 11, "bold"))
+                         fill=color or THEME["OK"], font=("Segoe UI", 11, "bold"))
 
     def _slot(self, x, y, w, h=10):
         self.create_rectangle(x, y, x + w, y + h, fill="#05080c", outline="#3b4a5a", width=2)
@@ -164,7 +171,8 @@ class DeviceCanvas(tk.Canvas):
         self._label("ACR38 - IDENTIFICATION MODE")
         x = cx - 60 + int(self.card_at * 120) - 120
         self._card(max(cx - 200, x), 168, label="CHIP")
-        self.create_text(cx, 265, text="Insert card to begin", fill="#8fa3b5", font=("Segoe UI", 9))
+        self.create_text(cx, 265, text="Insert card to begin",
+                         fill=THEME["CANVAS_DIM"], font=("Segoe UI", 9))
 
     def _draw_payphone(self):
         cx = (self.winfo_width() or 640) // 2
@@ -186,8 +194,9 @@ class DeviceCanvas(tk.Canvas):
         self._slot(cx - 50, 232, 100)
         x = cx - 50 + int(self.card_at * 100) - 100
         self._card(max(cx - 160, x), 226, label="PHONE")
-        self._label("PUBLIC PAYPHONE SIMULATOR", "#8fd7ff")
-        self.create_text(cx, 275, text="Card slot -> phone card", fill="#8fa3b5", font=("Segoe UI", 9))
+        self._label("PUBLIC PAYPHONE SIMULATOR")
+        self.create_text(cx, 275, text="Card slot -> phone card",
+                         fill=THEME["CANVAS_DIM"], font=("Segoe UI", 9))
 
     def _draw_sim_phone(self):
         cx = (self.winfo_width() or 640) // 2
@@ -203,8 +212,9 @@ class DeviceCanvas(tk.Canvas):
         self._slot(cx - 45, 236, 90)
         x = cx - 45 + int(self.card_at * 90) - 90
         self._card(max(cx - 130, x), 230, w=34, h=26, label="SIM")
-        self._label("SIM CARD TERMINAL", "#c6a8ff")
-        self.create_text(cx, 275, text="Insert SIM to register on network", fill="#8fa3b5", font=("Segoe UI", 9))
+        self._label("SIM CARD TERMINAL")
+        self.create_text(cx, 275, text="Insert SIM to register on network",
+                         fill=THEME["CANVAS_DIM"], font=("Segoe UI", 9))
 
     def _draw_fuel_pump(self):
         cx = (self.winfo_width() or 640) // 2
@@ -217,8 +227,9 @@ class DeviceCanvas(tk.Canvas):
         self._slot(cx - 55, 225, 110)
         x = cx - 55 + int(self.card_at * 110) - 110
         self._card(max(cx - 160, x), 219, label="FUEL")
-        self._label("FUEL PUMP TERMINAL", "#ffd28f")
-        self.create_text(cx, 275, text="Insert fuel card to authorise", fill="#8fa3b5", font=("Segoe UI", 9))
+        self._label("FUEL PUMP TERMINAL")
+        self.create_text(cx, 275, text="Insert fuel card to authorise",
+                         fill=THEME["CANVAS_DIM"], font=("Segoe UI", 9))
 
     def _draw_nfc(self):
         cx = (self.winfo_width() or 640) // 2
@@ -226,9 +237,11 @@ class DeviceCanvas(tk.Canvas):
         for r in (40, 65, 90):
             self.create_arc(cx - r, 130 - r, cx + r, 130 + r, start=30, extent=300,
                             style="arc", outline="#2f7d64", width=2)
-        self._label("NFC / CONTACTLESS READER", "#8fe9ff")
-        self.create_text(cx, 250, text="Hold card near reader", fill="#8fa3b5", font=("Segoe UI", 9))
-        self.create_text(cx, 270, text="(contactless - no mechanical slot)", fill="#607284", font=("Segoe UI", 8))
+        self._label("NFC / CONTACTLESS READER")
+        self.create_text(cx, 250, text="Hold card near reader",
+                         fill=THEME["CANVAS_DIM"], font=("Segoe UI", 9))
+        self.create_text(cx, 270, text="(contactless - no mechanical slot)",
+                         fill=THEME["CANVAS_DIM"], font=("Segoe UI", 8))
 
 
 # ---------------------------------------------------------------------------
@@ -276,12 +289,18 @@ class ChipModuleCanvas(tk.Canvas):
     }
 
     def __init__(self, master):
-        super().__init__(master, bg="#101820", highlightthickness=0, height=200)
+        super().__init__(master, bg=THEME["CANVAS_BG"], highlightthickness=0,
+                         height=200)
         self.has_card = False
         self.atr = ""
         self.info_text = None  # caller attaches a widget to show contact details
         self.bind("<Button-1>", self._on_click)
         self.bind("<Motion>", self._on_motion)
+        self.draw()
+
+    def retheme(self):
+        """Re-apply the active palette's canvas colors (live theme switch)."""
+        self.configure(bg=THEME["CANVAS_BG"])
         self.draw()
 
     def set_card(self, atr="", present=False):
@@ -327,7 +346,7 @@ class ChipModuleCanvas(tk.Canvas):
         cy = H // 2 + 6
         if not self.has_card:
             self.create_text(cx, cy, text="No card inserted - chip contacts hidden",
-                             fill="#62748a", font=("Segoe UI", 10))
+                             fill=THEME["CANVAS_DIM"], font=("Segoe UI", 10))
             return
 
         # Module body: bevelled gold rectangle like the photo
@@ -361,12 +380,12 @@ class ChipModuleCanvas(tk.Canvas):
 
         # Insertion hint + legend + ATR
         self.create_text(x0, y0 - 12, text="contact side up / insert in arrow direction",
-                         fill="#8fa3b5", font=("Segoe UI", 8), anchor="w")
+                         fill=THEME["CANVAS_DIM"], font=("Segoe UI", 8), anchor="w")
         self.create_text(cx, y1 + 14,
                          text="C1 VCC | C2 RST | C3 CLK | C4 - | C5 GND | C6 VPP | C7 I/O | C8 -",
-                         fill="#9fb3c8", font=("Consolas", 8))
+                         fill=THEME["CANVAS_DIM"], font=("Consolas", 8))
         self.create_text(cx, y1 + 28, text="ATR: " + (self.atr or "-"),
-                         fill="#7fd1ae", font=("Consolas", 8))
+                         fill=THEME["CANVAS_DIM"], font=("Consolas", 8))
 
 
 # ---------------------------------------------------------------------------
@@ -382,29 +401,65 @@ class CardEvents(CardObserver):
 
 
 # ---------------------------------------------------------------------------
-# Design tokens (single source of truth for the dark, professional UI)
+# Design tokens - single source of truth for the professional UI.
+# Two complete palettes: 'light' (default, clean white/slate) and 'dark'
+# (deep navy-slate). The module-level THEME is re-bound at runtime by
+# SmartCardApp._toggle_theme(); widgets read the palette at create/draw
+# time, so a switch re-themes the whole app live.
 # ---------------------------------------------------------------------------
-THEME = {
-    "BG":         "#0e1420",   # app background (deep navy-slate)
-    "SURFACE":    "#151d2b",   # raised fields / inputs
-    "SURFACE2":   "#1c2635",   # elevated fields (treeview, inputs)
-    "SURFACE3":   "#243146",   # hover
-    "CONSOLE_BG": "#0a0f18",    # darker log / console surfaces
-    "BORDER":     "#2b3a4f",   # outlines
-    "BORDER_LT":  "#3d5068",   # lighter outline
-    "TEXT":       "#e6edf3",   # primary text
-    "TEXT_DIM":   "#8b98a9",   # secondary text
-    "ACCENT":     "#4f9cf7",   # primary action / selection (blue)
-    "ACCENT_HOV": "#3d84e0",
-    "ACCENT_SOFT":"#243247",   # accent-tinted panel
-    "OK":         "#42c98a",
-    "WARN":       "#f5a623",
-    "ERR":        "#f05252",
+_THEME_FONTS = {
     "FONT":       ("Segoe UI", 10),
     "FONT_TITLE": ("Segoe UI", 15, "bold"),
     "FONT_SUB":   ("Segoe UI", 9),
     "FONT_MONO":  ("Consolas", 10),
 }
+
+THEMES = {
+    # clean, bright professional theme (default)
+    "light": {
+        "BG":         "#f4f6f9",   # app background (soft slate white)
+        "SURFACE":    "#ffffff",   # raised fields / inputs
+        "SURFACE2":   "#fbfcfe",   # elevated fields (treeview)
+        "SURFACE3":   "#e9eef5",   # hover
+        "CONSOLE_BG": "#eef2f7",   # log / console surfaces
+        "BORDER":     "#c9d4e0",   # outlines
+        "BORDER_LT":  "#aebfcf",   # lighter outline
+        "TEXT":       "#1f2a3a",   # primary text
+        "TEXT_DIM":   "#5f6f82",   # secondary text
+        "ACCENT":     "#2563eb",   # primary action / selection (blue)
+        "ACCENT_HOV": "#1e50c8",
+        "ACCENT_SOFT":"#e8f0fe",   # accent-tinted panel
+        "OK":         "#0f9d58",
+        "WARN":       "#b45309",
+        "ERR":        "#c5221f",
+        "CANVAS_BG":  "#e9eef5",   # terminal / chip-map canvases
+        "CANVAS_DIM": "#5f6f82",   # canvas hint text
+    },
+    # deep navy-slate theme (GitHub-dark inspired, tuned for contrast)
+    "dark": {
+        "BG":         "#0d1117",   # app background (deep navy-slate)
+        "SURFACE":    "#161b22",   # raised fields / inputs
+        "SURFACE2":   "#1c2430",   # elevated fields (treeview, inputs)
+        "SURFACE3":   "#27313f",   # hover
+        "CONSOLE_BG": "#0a0d12",   # darker log / console surfaces
+        "BORDER":     "#2e3a4a",   # outlines
+        "BORDER_LT":  "#41506a",   # lighter outline
+        "TEXT":       "#e6edf3",   # primary text
+        "TEXT_DIM":   "#8b98a9",   # secondary text
+        "ACCENT":     "#4dabf7",   # primary action / selection (blue)
+        "ACCENT_HOV": "#339af0",
+        "ACCENT_SOFT":"#1f3040",   # accent-tinted panel
+        "OK":         "#2ea043",
+        "WARN":       "#e3b341",
+        "ERR":        "#f85149",
+        "CANVAS_BG":  "#10151d",   # terminal / chip-map canvases
+        "CANVAS_DIM": "#62748a",   # canvas hint text
+    },
+}
+for _k, _v in THEMES.items():
+    _v.update(_THEME_FONTS)
+
+THEME = THEMES["light"]
 
 
 # ---------------------------------------------------------------------------
@@ -421,9 +476,18 @@ class SmartCardApp:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("SmartCart v3 - Card Security Testing Simulator")
+        self.root.title("SmartCart v3 - Card Security Testing & Production Suite (a-z-exe)")
         self.root.geometry("1120x820")
         self.root.minsize(940, 700)
+        # try to set a professional icon
+        try:
+            # prefer an icon if available in local dir
+            import os
+            icon_path = os.path.join(os.path.dirname(__file__), "icon.ico")
+            if os.path.exists(icon_path):
+                self.root.iconbitmap(icon_path)
+        except Exception:
+            pass
         self.uiq = queue.Queue()
         self.conn = None
         self.reader = None
@@ -573,6 +637,105 @@ class SmartCardApp:
             highlightcolor=P["ACCENT"], font=P["FONT_MONO"], padx=8, pady=6, wrap="word")
         return widget
 
+    def _toggle_theme(self):
+        """Switch between light and dark palettes, re-theming all widgets live."""
+        new = "dark" if self.theme_var.get() else "light"
+        global THEME
+        THEME = THEMES[new]
+        self.root.configure(bg=THEME["BG"])
+        self._apply_theme()
+        # re-theme widgets that don't auto-pick up ttk style changes
+        self.canvas.retheme()
+        self.chip_view.retheme()
+        self._console(self.logbox, THEME["CONSOLE_BG"])
+        self._console(self.chip_info, THEME["CONSOLE_BG"])
+        self._console(self.detail, THEME["CONSOLE_BG"])
+        self._console(self.rawout, THEME["CONSOLE_BG"])
+        self._console(self.lib_ident, THEME["CONSOLE_BG"])
+        self._console(self.prod_preview, THEME["CONSOLE_BG"])
+
+    # ------------------------------------------------------------------
+    # Menu bar & About
+    # ------------------------------------------------------------------
+    def _build_menu(self):
+        menubar = tk.Menu(self.root)
+
+        app_menu = tk.Menu(menubar, tearoff=0)
+        app_menu.add_command(label="About SmartCart", command=self.show_about)
+        app_menu.add_separator()
+        app_menu.add_command(label="Exit", command=self.close)
+        menubar.add_cascade(label="App", menu=app_menu)
+
+        view_menu = tk.Menu(menubar, tearoff=0)
+        view_menu.add_radiobutton(label="Light theme", variable=self.theme_var,
+                                  value=False, command=self._toggle_theme)
+        view_menu.add_radiobutton(label="Dark theme", variable=self.theme_var,
+                                  value=True, command=self._toggle_theme)
+        menubar.add_cascade(label="View", menu=view_menu)
+
+        help_menu = tk.Menu(menubar, tearoff=0)
+        help_menu.add_command(label="GitHub Profile",
+                              command=lambda: webbrowser.open("https://github.com/A-z-exe"))
+        help_menu.add_command(label="About", command=self.show_about)
+        menubar.add_cascade(label="Help", menu=help_menu)
+
+        self.root.configure(menu=menubar)
+
+    def show_about(self):
+        P = THEME
+        win = tk.Toplevel(self.root)
+        win.title("About SmartCart")
+        win.configure(bg=P["BG"])
+        win.resizable(False, False)
+        win.transient(self.root)
+        try:
+            win.grab_set()
+        except Exception:
+            pass
+
+        f = ttk.Frame(win, padding=24)
+        f.pack(fill=tk.BOTH, expand=True)
+
+        ttk.Label(f, text="SmartCart v3", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(f, text="Smart Card Security Testing & Production Suite",
+                  style="Sub.TLabel").pack(anchor="w", pady=(2, 12))
+
+        ttk.Separator(f, orient="horizontal").pack(fill=tk.X, pady=6)
+
+        rows = [
+            ("Developer", "AmirHossein Zarei"),
+            ("GitHub", "@A-z-exe"),
+            ("Profile", "https://github.com/A-z-exe"),
+            ("Location", "Iran"),
+        ]
+        for k, v in rows:
+            r = ttk.Frame(f)
+            r.pack(fill=tk.X, pady=3)
+            ttk.Label(r, text=k + ":", width=12, style="Sub.TLabel",
+                      anchor="n").pack(side=tk.LEFT)
+            ttk.Label(r, text=v, wraplength=380, justify="left").pack(side=tk.LEFT)
+
+        bio = ("🐍 Python Developer  ·  🔐 Security Enthusiast  ·  🐛 Bug Bounty Hunter\n"
+               "Passionate about cybersecurity, privacy tools & automation.\n"
+               "Building educational security tools.")
+        ttk.Label(f, text=bio, style="Sub.TLabel", justify="left",
+                  wraplength=440).pack(anchor="w", pady=(12, 2))
+
+        btns = ttk.Frame(f)
+        btns.pack(fill=tk.X, pady=(14, 0))
+        ttk.Button(btns, text="Open GitHub Profile", style="Accent.TButton",
+                   command=lambda: webbrowser.open("https://github.com/A-z-exe")).pack(side=tk.LEFT)
+        ttk.Button(btns, text="Close", command=win.destroy).pack(side=tk.RIGHT)
+
+        # centre over the parent window
+        win.update_idletasks()
+        try:
+            px = self.root.winfo_rootx() + (self.root.winfo_width() - win.winfo_reqwidth()) // 2
+            py = self.root.winfo_rooty() + (self.root.winfo_height() - win.winfo_reqheight()) // 2
+            win.geometry("+%d+%d" % (max(0, px), max(0, py)))
+        except Exception:
+            pass
+
     def _set_status(self, text, tone="idle"):
         """Update the top-right status pill (tone: idle | ok | warn | err)."""
         P = THEME
@@ -582,7 +745,9 @@ class SmartCardApp:
                                    foreground=colors.get(tone, P["TEXT_DIM"]))
 
     def _build(self):
+        self.theme_var = tk.BooleanVar(value=False)  # False=light, True=dark
         self._apply_theme()
+        self._build_menu()
 
         top = ttk.Frame(self.root, padding=(16, 12))
         top.pack(fill=tk.X)
@@ -591,6 +756,11 @@ class SmartCardApp:
                   style="Sub.TLabel").pack(side=tk.LEFT, padx=10)
         self.status_pill = ttk.Label(top, text="○ idle", style="Status.TLabel")
         self.status_pill.pack(side=tk.RIGHT, padx=(0, 4))
+        # theme toggle (light/dark) + about
+        ttk.Button(top, text="About", style="Accent.TButton",
+                   command=self.show_about).pack(side=tk.RIGHT, padx=(0, 8))
+        ttk.Checkbutton(top, text=" Dark theme ", variable=self.theme_var,
+                        command=self._toggle_theme, style="TCheckbutton").pack(side=tk.RIGHT, padx=(0, 12))
 
         body = ttk.Frame(self.root, padding=(14, 4, 14, 14))
         body.pack(fill=tk.BOTH, expand=True)

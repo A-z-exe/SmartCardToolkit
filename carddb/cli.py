@@ -28,6 +28,7 @@ def main(argv=None):
 
     sub.add_parser("stats", help="catalog statistics")
     sub.add_parser("families", help="list all families")
+    sub.add_parser("collections", help="list curated international collections")
 
     a = ap.parse_args(argv)
     if a.cmd == "identify":
@@ -56,6 +57,13 @@ def main(argv=None):
     if a.cmd == "families":
         for f in carddb.families():
             print(f)
+        return 0
+    if a.cmd == "collections":
+        for c in carddb.load_collections():
+            n = len(carddb.collection_entries(c["id"]))
+            print("%-20s %5d  %s" % (c["id"], n, c.get("name", "")))
+            if c.get("description"):
+                print("                 %s" % c["description"])
         return 0
     ap.print_help()
     return 2

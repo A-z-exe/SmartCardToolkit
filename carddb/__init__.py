@@ -7,6 +7,8 @@ Public API:
     search(text)                 -> list[CardEntry]
     families()                   -> list[str]
     stats()                      -> dict(counts)
+    load_collections()           -> list[dict] curated international sets
+    collection_entries(key)      -> list[CardEntry] by collection id/name
 
 A ``Match`` is a catalog entry plus 'score' (0-100) and 'confidence'
 (exact / family / prefix / none). Password/PIN is never required to *list*
@@ -165,3 +167,45 @@ def families():
 
 def stats():
     return load().stats()
+
+
+_COLLECTIONS_PATH = os.path.join(_HERE, "collections.json")
+_COLLECTIONS = None
+
+
+def load_collections():
+    """Curated international collections (collections.json), cached."""
+    global _COLLECTIONS
+    if _COLLECTIONS is None:
+        try:
+            with open(_COLLECTIONS_PATH, encoding="utf-8") as f:
+                _COLLECTIONS = json.load(f)
+        except Exception:
+            _COLLECTIONS = []
+    return _COLLECTIONS
+
+
+def collection_names():
+    """['(all catalog)', <collection name>, ...] for UI dropdowns."""
+    return ["(all catalog)"] + [c.get("name", c.get("id", "?"))
+                                for c in load_collections()]
+
+
+def collection_entries(key):
+    """Entries of a curated collection, looked up by id or name.
+
+    An entry belongs to a collection when its family or kind is listed in
+    the collection's 'match' rules (case-insensitive). Raises KeyError for
+    an unknown collection key."""
+    k = str(key).strip().lower()
+    cat = load()
+    for c in load_collections():
+        if k in (c.get("id", "").lower(), c.get("name", "").lower()):
+            m = c.get("match", {})
+            fams = {f.lower() for f in m.get("families", [])}
+            kinds = {x.lower() for x in m.get("kinds", [])}
+            out = [e for e in cat.entries
+                   if (fams and e.family.lower() in fams)
+                   or (kinds and e.get("kind", "").lower() in kinds)]
+            return out
+    raise KeyError(key)

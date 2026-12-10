@@ -73,3 +73,46 @@ def test_confidence_levels_reported_honestly():
     # the catalog is mostly family/prefix level; only a minority are 'exact'
     assert conf.get("exact", 0) < total
     assert sum(conf.values()) == total
+
+
+# --------------------------------------------------------------- collections
+def test_collections_load():
+    cols = carddb.load_collections()
+    assert isinstance(cols, list)
+    assert len(cols) >= 5
+    ids = [c["id"] for c in cols]
+    assert len(ids) == len(set(ids))
+
+
+def test_collection_names_shape():
+    names = carddb.collection_names()
+    assert names[0] == "(all catalog)"
+    assert len(names) == len(carddb.load_collections()) + 1
+
+
+def test_collection_entries_by_id():
+    cols = carddb.load_collections()
+    for c in cols:
+        rows = carddb.collection_entries(c["id"])
+        assert isinstance(rows, list), c["id"]
+
+
+def test_collection_by_name_case_insensitive():
+    c = carddb.load_collections()[0]
+    by_id = carddb.collection_entries(c["id"])
+    by_name = carddb.collection_entries(c["name"].upper())
+    assert by_id == by_name
+
+
+def test_collection_entries_are_card_entries():
+    rows = carddb.collection_entries("mobile-id")
+    for r in rows:
+        assert r.get("family") or r.get("kind"), "row must carry a family or kind"
+
+
+def test_unknown_collection_raises():
+    try:
+        carddb.collection_entries("does-not-exist")
+        assert False, "expected KeyError"
+    except KeyError:
+        pass

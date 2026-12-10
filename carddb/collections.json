@@ -1,0 +1,64 @@
+[
+  {
+    "id": "intl-payment",
+    "name": "Global payment (PBOC / EMV / UnionPay)",
+    "description": "Cross-border payment ecosystem: PBOC/UnionPay bank & fuel card schemes, EMV bank-card chips and AID-identified payment applets (Visa, Mastercard, UnionPay, JCB).",
+    "match": {
+      "families": ["PBOC payment", "PBOC / national fuel scheme", "EMV bank card", "EMV payment applet"],
+      "kinds": ["Payment applet (AID-identified)", "Fuel payment card (AID-identified)", "EMV payment chip card"]
+    }
+  },
+  {
+    "id": "china-national",
+    "name": "China card ecosystem (national schemes)",
+    "description": "Domestic PBOC, CPU/memory smart cards and Fudan Microelectronics lines used across China's bank, fuel and ICCC schemes.",
+    "match": {
+      "families": ["China CPU / memory card", "PBOC payment", "Fudan FM11 / FM24 / FM33"]
+    }
+  },
+  {
+    "id": "mobile-id",
+    "name": "Mobile identity (SIM / USIM / eUICC)",
+    "description": "GSMA SIM, USIM and eUICC platforms plus operator SKUs - 2G to 5G, iSIM (IMS) and remote eUICC provisioning chips.",
+    "match": {
+      "families": ["SIM / USIM / eUICC", "SIM operator SKU"],
+      "kinds": ["SIM", "SIM (2G)", "USIM (3G/4G)", "eUICC (GSMA)", "ISIM (IMS)"]
+    }
+  },
+  {
+    "id": "java-banking",
+    "name": "Banking JavaCard secure elements",
+    "description": "JavaCard platform secure elements for banking and payment applets: NXP JCOP/SmartMX, Infineon, Renesas AE/M3000, Giesecke+Devrient, Toppan and SLE/OPTIGA lines.",
+    "match": {
+      "families": ["JCOP / SmartMX", "JavaCard platform", "Renesas AE / M3000", "SLE / OPTIGA"],
+      "kinds": ["JavaCard secure element"]
+    }
+  },
+  {
+    "id": "transit-contactless",
+    "name": "Transit & contactless (MIFARE / DESFire / NFC)",
+    "description": "Contactless transit, ticketing, access and NFC Forum tag families: MIFARE Classic/Plus/ULTRA, DESFire EV, NTAG/ICODE and secure-element transit cards.",
+    "match": {
+      "families": ["MIFARE", "MIFARE / NTAG / ICode", "MIFARE DESFire", "Transit / access scheme", "NFC Forum tag"],
+      "kinds": ["Contactless memory / smart card", "Contactless memory card", "Contactless transit card", "Contactless DESFire", "NFC tag (contactless)"]
+    }
+  },
+  {
+    "id": "eid-gov",
+    "name": "eID / ePassport & government credentials",
+    "description": "ICAO 9503 ePassport/eID chips, government and health-sector smart cards and access-control credentials issued by national schemes.",
+    "match": {
+      "families": ["National eID / ePassport", "Health / government credential", "Access-control credential"],
+      "kinds": ["Government ID smart card", "Government / health smart card"]
+    }
+  },
+  {
+    "id": "memory-se",
+    "name": "Memory / secure-element cards",
+    "description": "ISO 7816 contact memory, CPU and secure-element cards used for metering, banking back-ends and data storage.",
+    "match": {
+      "families": ["Memory / secure element"],
+      "kinds": ["Memory / secure element", "Memory / CPU / JavaCard", "CPU / memory card", "Memory / secure controller card", "Secure element / memory"]
+    }
+  }
+]
