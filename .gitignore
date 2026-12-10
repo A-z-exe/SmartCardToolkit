@@ -3,6 +3,8 @@ build/
 dist/
 __pycache__/
 *.pyc
+.pytest_cache/
+*.egg-info/
 
 # local experiment folders (not part of the repo)
 CardReader/

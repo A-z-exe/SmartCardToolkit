@@ -30,6 +30,13 @@ from datetime import datetime
 import tkinter as tk
 from tkinter import ttk, scrolledtext, messagebox
 
+# pure PC/SC & ISO 7816 helpers (no GUI / reader dependency)
+from cardlib import (
+    hex_str, parse_hex, SW_TEXT, sw_name,
+    CARD_SIGNATURES, guess_chip, parse_atr,
+    parse_tlv, tlv_find, ascii_str,
+)
+
 try:
     from smartcard.System import readers
     from smartcard.Exceptions import NoCardException, CardConnectionException
@@ -39,6 +46,9 @@ try:
 except Exception as e:
     HAS_PYSCARD = False
     PYSCARD_ERR = str(e)
+    # graceful fallback so the module still imports without pyscard
+    toHexString = hex_str
+    toBytes = parse_hex
 
 # ---- card identification library (1000+ models, data driven) -------------
 try:
@@ -47,6 +57,14 @@ try:
 except Exception:
     carddb = None
     _CARDB = None
+
+# ---- production order / spec-sheet module (pure, no GUI) ------------------
+try:
+    import cardproduction
+    _CARDPROD = cardproduction
+except Exception:
+    cardproduction = None
+    _CARDPROD = None
 
 
 def carddb_match_lines(atr_hex, aids=()):
@@ -67,139 +85,6 @@ def carddb_match_lines(atr_hex, aids=()):
 
 def now():
     return datetime.now().strftime("%H:%M:%S")
-
-
-SW_TEXT = {
-    0x9000: "OK", 0x6100: "More data available", 0x6281: "Partial data",
-    0x6300: "Counter / warning", 0x6700: "Wrong length", 0x6800: "CLA not supported",
-    0x6981: "Command incompatible with file structure", 0x6982: "Security status not satisfied",
-    0x6983: "Authentication blocked", 0x6984: "Reference data invalid",
-    0x6985: "Conditions of use not satisfied", 0x6986: "No current EF",
-    0x6A80: "Incorrect data in field", 0x6A81: "Function not supported",
-    0x6A82: "File / application not found", 0x6A83: "Record not found",
-    0x6A84: "Not enough space", 0x6A86: "Incorrect P1/P2", 0x6A88: "Reference not found",
-    0x6B00: "Wrong P1/P2", 0x6C00: "Wrong Le", 0x6D00: "INS not supported",
-    0x6E00: "CLA not supported", 0x6F00: "No precise diagnosis",
-}
-
-
-def sw_name(sw1, sw2):
-    if sw1 is None or sw2 is None:
-        return "--"
-    v = (sw1 << 8) | sw2
-    if v in SW_TEXT:
-        return SW_TEXT[v]
-    if sw1 == 0x63 and (sw2 & 0xF0) == 0xC0:
-        return "Wrong PIN, tries left: %d" % (sw2 & 0x0F)
-    if sw1 == 0x94:
-        return "Proprietary 94%02X (PIN / auth)" % sw2
-    if sw1 == 0x93:
-        return "Proprietary 93%02X (card blocked / out of service)" % sw2
-    return "%02X%02X" % (sw1, sw2)
-
-
-# (prefix, required substring, family hint). Hints are indicative, not definitive:
-# an ATR can look DESFire-like while the card still exposes a full ISO filesystem.
-CARD_SIGNATURES = [
-    ("3B7C", "8688", "NXP DESFire / Faraday-like ATR (check both native and ISO modes)"),
-    ("3B7C", "8680", "NXP DESFire-like ATR"),
-    ("3B7F", "8688", "NXP DESFire / JCOP-like ATR"),
-    ("3B8F", "", "NXP JCOP / Secure Element ATR"),
-    ("3B9F", "", "NXP JCOP / Secure Element ATR"),
-    ("3B02", "", "SLE4442/4428-like memory card ATR"),
-    ("3B03", "", "SLE-like memory card ATR"),
-    ("3B81", "", "Gemalto / Oberthur SIM/USIM-like ATR"),
-    ("3B82", "", "SIM/USIM-like ATR"),
-    ("3B74", "", "Contactless / hybrid card ATR (MIFARE-classic like)"),
-    ("3B8F", "80 01", "MIFARE Classic 1K on some contact adapters"),
-    ("3A", "", "SLE 4442 memory card (old ATR)"),
-    ("3B04", "", "SLE 4428 memory card"),
-]
-
-
-def guess_chip(atr_hex):
-    """Family hint from ATR only. Always confirm with probing."""
-    s = (atr_hex or "").replace(" ", "").upper()
-    if not s:
-        return "Unknown"
-    for pref, contains, name in CARD_SIGNATURES:
-        pref_c = pref.replace(" ", "")
-        cont_c = contains.replace(" ", "")
-        if s.startswith(pref_c) and (not cont_c or cont_c in s):
-            return name
-    return "Unrecognised ATR - proprietary / non-standard chip"
-
-
-def parse_atr(atr_hex):
-    """Decode TS / T0 / interface bytes / historical bytes / TCK from an ATR."""
-    s = (atr_hex or "").replace(" ", "")
-    try:
-        b = bytes.fromhex(s)
-    except Exception:
-        return None
-    if len(b) < 2:
-        return None
-    d = {"raw": b, "TS": b[0], "T0": b[1]}
-    t0 = b[1]
-    d["Y1"] = t0 >> 4
-    d["K"] = t0 & 0x0F
-    i = 2
-    iface = {}
-    if t0 & 0x80:
-        iface["TA1"] = b[i]; i += 1
-    if t0 & 0x40:
-        iface["TB1"] = b[i]; i += 1
-    if t0 & 0x20:
-        iface["TC1"] = b[i]; i += 1
-    if t0 & 0x10:
-        iface["TD1"] = b[i]; i += 1
-    d["iface"] = iface
-    d["hist"] = b[i:i + d["K"]]
-    d["TCK"] = b[-1] if len(b) > i + d["K"] else None
-    d["T"] = iface.get("TD1", 0) & 0x0F
-    return d
-
-
-def parse_tlv(data, start=0, end=None):
-    if end is None:
-        end = len(data)
-    out, i = [], start
-    while i < end:
-        tag = data[i]; i += 1
-        if (tag & 0x1F) == 0x1F:
-            while i < end:
-                b = data[i]; i += 1; tag = (tag << 8) | b
-                if not (b & 0x80):
-                    break
-        if i >= end:
-            break
-        lb = data[i]; i += 1
-        if lb == 0x81 and i < end:
-            ln = data[i]; i += 1
-        elif lb == 0x82 and i + 1 < end:
-            ln = (data[i] << 8) | data[i + 1]; i += 2
-        elif lb < 0x80:
-            ln = lb
-        else:
-            break
-        out.append((tag, bytes(data[i:i + ln])))
-        i += ln
-    return out
-
-
-def tlv_find(data, tag):
-    for t, v in parse_tlv(data):
-        if t == tag:
-            return v
-        if t in (0x6F, 0x61, 0xA5, 0xBF0C):
-            sub = tlv_find(v, tag)
-            if sub is not None:
-                return sub
-    return None
-
-
-def ascii_str(data):
-    return "".join(chr(b) if 32 <= b <= 126 else "." for b in data)
 
 
 # ---------------------------------------------------------------------------
@@ -766,6 +651,10 @@ class SmartCardApp:
         self.write_out = scrolledtext.ScrolledText(wr, font=("Consolas", 9), height=10)
         self.write_out.pack(fill=tk.BOTH, expand=True, pady=(8, 0))
 
+        # tab 5: production order (spec sheet for a card batch)
+        if _CARDPROD is not None:
+            self._build_prod_tab()
+
         # bottom buttons
         bar = ttk.Frame(self.root, padding=(14, 0, 14, 14))
         bar.pack(fill=tk.X)
@@ -1139,6 +1028,175 @@ class SmartCardApp:
                                             e.get("confidence", "")))
         self.lib_result.configure(
             text="%d models in catalog - showing %d" % (len(_CARDB), len(rows)))
+
+    # ------------------------------------------------ production order tab
+    def _build_prod_tab(self):
+        """Build the ' Production Order ' notebook tab (spec-sheet generator)."""
+        tab = ttk.Frame(self.nb, padding=8)
+        self.nb.add(tab, text=" Production Order ")
+        ttk.Label(tab, text="Describe a card batch and export a professional "
+                            "specification sheet (Markdown / HTML) for a cardhouse or integrator.",
+                  style="Status.TLabel").pack(anchor="w")
+
+        grid = ttk.Frame(tab); grid.pack(fill=tk.BOTH, expand=True, pady=(6, 0))
+
+        # left: order form
+        form = ttk.LabelFrame(grid, text="Order", padding=8)
+        form.pack(side=tk.LEFT, fill=tk.Y)
+        self.prod_fields = {}
+
+        def _row(parent, label, key, default="", width=40):
+            r = ttk.Frame(parent); r.pack(fill=tk.X, pady=2)
+            ttk.Label(r, text=label, width=14).pack(side=tk.LEFT)
+            v = tk.StringVar(value=default)
+            e = ttk.Entry(r, textvariable=v, width=width)
+            e.pack(side=tk.LEFT, fill=tk.X, expand=True)
+            self.prod_fields[key] = v
+            return e
+
+        _row(form, "Project:", "project", "")
+        _row(form, "Customer:", "customer", "")
+        _row(form, "Contact:", "contact", "")
+        _row(form, "Document ID:", "document_id", "SPEC-001")
+
+        # chip selection
+        chipf = ttk.LabelFrame(form, text="Chip / secure element", padding=6)
+        chipf.pack(fill=tk.X, pady=(8, 2))
+        fam_row = ttk.Frame(chipf); fam_row.pack(fill=tk.X, pady=2)
+        ttk.Label(fam_row, text="Family:", width=14).pack(side=tk.LEFT)
+        fam_values = []
+        try:
+            fam_values = carddb.families() if carddb else []
+        except Exception:
+            fam_values = []
+        self.prod_family = tk.StringVar(value=fam_values[0] if fam_values else "JCOP / SmartMX")
+        ttk.Combobox(fam_row, textvariable=self.prod_family, state="readonly",
+                     width=24, values=fam_values).pack(side=tk.LEFT)
+        _row(chipf, "Vendor:", "chip_vendor", "")
+        _row(chipf, "OS:", "chip_os", "")
+        _row(chipf, "Memory:", "chip_memory", "64 KB")
+
+        self.prod_batch = tk.StringVar(value="10000")
+        br = ttk.Frame(form); br.pack(fill=tk.X, pady=2)
+        ttk.Label(br, text="Batch size:", width=14).pack(side=tk.LEFT)
+        ttk.Entry(br, textvariable=self.prod_batch, width=14).pack(side=tk.LEFT)
+
+        # certifications
+        certf = ttk.LabelFrame(form, text="Certification scope", padding=6)
+        certf.pack(fill=tk.X, pady=(8, 2))
+        self.prod_certs = {}
+        for c in ("PBOC", "EMV L2", "FIPS 140-2", "Common Criteria", "NFC Forum"):
+            var = tk.BooleanVar(value=(c in ("PBOC",)))
+            self.prod_certs[c] = var
+            ttk.Checkbutton(certf, text=c, variable=var).pack(anchor="w")
+
+        # right: applet table + preview
+        right = ttk.Frame(grid)
+        right.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(10, 0))
+
+        apf = ttk.LabelFrame(right, text="Applications / applets", padding=6)
+        apf.pack(fill=tk.X)
+        cols = ("name", "aid", "standard", "version", "size_kb")
+        self.prod_tree = ttk.Treeview(apf, columns=cols, show="headings", height=5,
+                                      selectmode="browse")
+        for c, w, t in zip(cols, (220, 180, 150, 70, 70),
+                           ("Applet", "AID", "Standard", "Ver", "KB")):
+            self.prod_tree.heading(c, text=t)
+            self.prod_tree.column(c, width=w, anchor="w")
+        _psb = ttk.Scrollbar(apf, orient="vertical", command=self.prod_tree.yview)
+        self.prod_tree.configure(yscrollcommand=_psb.set)
+        self.prod_tree.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        _psb.pack(side=tk.RIGHT, fill=tk.Y)
+        self.prod_tree.insert("", tk.END, values=("Fuel e-purse (on-line)",
+                                                  "A000000333010101",
+                                                  "PBOC MR / CN 3.0", "1.1", 32))
+        btns = ttk.Frame(apf); btns.pack(fill=tk.X, pady=(4, 0))
+        ttk.Button(btns, text="Add row", command=self._prod_add_row).pack(side=tk.LEFT)
+        ttk.Button(btns, text="Remove", command=self._prod_remove_row).pack(side=tk.LEFT, padx=4)
+
+        pvf = ttk.LabelFrame(right, text="Preview (spec sheet)", padding=6)
+        pvf.pack(fill=tk.BOTH, expand=True, pady=(8, 0))
+        self.prod_preview = scrolledtext.ScrolledText(pvf, font=("Consolas", 9), height=12)
+        self.prod_preview.pack(fill=tk.BOTH, expand=True)
+        self._attach_copy_menu(self.prod_preview)
+        pbtns = ttk.Frame(pvf); pbtns.pack(fill=tk.X, pady=(4, 0))
+        ttk.Button(pbtns, text="Generate .md", command=lambda: self._prod_save("md")).pack(side=tk.LEFT)
+        ttk.Button(pbtns, text="Generate .html", command=lambda: self._prod_save("html")).pack(side=tk.LEFT, padx=4)
+        ttk.Button(pbtns, text="Validate", command=self._prod_validate).pack(side=tk.LEFT)
+        self._prod_refresh_preview()
+
+    def _prod_collect(self):
+        """Gather the form into a ProductionSpec object."""
+        f = self.prod_fields
+        applets = []
+        for it in self.prod_tree.get_children():
+            vals = self.prod_tree.item(it, "values")
+            applets.append(_CARDPROD.Applet(
+                name=str(vals[0] or "applet"),
+                aid=str(vals[1] or ""),
+                standard=str(vals[2] or ""),
+                version=str(vals[3] or ""),
+                size_kb=int(str(vals[4] or 0) or 0),
+            ))
+        fam = self.prod_family.get()
+        certs = [c for c, v in self.prod_certs.items() if v.get()]
+        spec = _CARDPROD.ProductionSpec(
+            document_id=f["document_id"].get(),
+            project=f["project"].get(),
+            customer=f["customer"].get(),
+            contact=f["contact"].get(),
+            chip={"vendor": f["chip_vendor"].get(), "family": fam,
+                  "os": f["chip_os"].get(), "memory": f["chip_memory"].get()},
+            batch_size=int(self.prod_batch.get() or 0),
+            applets=applets,
+            certifications=certs,
+        )
+        return spec
+
+    def _prod_add_row(self):
+        self.prod_tree.insert("", tk.END, values=("New applet", "A0000000", "", "", 0))
+        self._prod_refresh_preview()
+
+    def _prod_remove_row(self):
+        sel = self.prod_tree.selection()
+        for it in sel:
+            self.prod_tree.delete(it)
+        self._prod_refresh_preview()
+
+    def _prod_refresh_preview(self):
+        try:
+            spec = self._prod_collect()
+            self.prod_preview.configure(state="normal")
+            self.prod_preview.delete("1.0", tk.END)
+            self.prod_preview.insert("1.0", _CARDPROD.to_markdown(spec))
+            self.prod_preview.configure(state="disabled")
+        except Exception as e:
+            self.prod_preview.configure(state="normal")
+            self.prod_preview.delete("1.0", tk.END)
+            self.prod_preview.insert("1.0", "preview error: %s" % e)
+
+    def _prod_validate(self):
+        spec = self._prod_collect()
+        issues = _CARDPROD.validate(spec)
+        if issues:
+            messagebox.showwarning("Spec has open issues", "\n".join(issues))
+        else:
+            messagebox.showinfo("Spec valid", "No blocking issues - ready to quote.")
+
+    def _prod_save(self, fmt):
+        import os
+        from tkinter import filedialog
+        spec = self._prod_collect()
+        default = (spec.document_id or "spec") + ("." + fmt if fmt != "html" else ".html")
+        path = filedialog.asksaveasfilename(
+            defaultextension=("." + fmt if fmt != "html" else ".html"),
+            filetypes=[("Markdown", "*.md"), ("HTML", "*.html")],
+            initialfile=default)
+        if not path:
+            return
+        _CARDPROD.write_spec(spec, path)
+        self.log("Production spec written to %s" % path)
+        messagebox.showinfo("Saved", "Spec written to:\n%s" % path)
 
     def _open_app(self, name, label, aid):
         self.selected_app = (name, label, aid)

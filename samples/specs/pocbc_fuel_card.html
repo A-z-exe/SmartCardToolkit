@@ -1,0 +1,84 @@
+<!DOCTYPE html><html><head><meta charset='utf-8'><title>Production Spec SPEC-FC-001</title><style>body{font-family:Segoe UI,Arial,sans-serif;max-width:900px;margin:24px auto;color:#111}h1{border-bottom:3px solid #0b5394;padding-bottom:6px;color:#0b5394}h2{color:#0b5394;margin-top:22px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #999;padding:6px 8px;font-size:14px}th{background:#0b5394;color:#fff}p.item{margin:2px 0 2px 16px}hr{border:none;border-top:1px solid #ccc}@media print{body{margin:0;max-width:none}}</style></head><body><h1>Smart Card Production Specification</h1>
+<table>
+<tr><td> Field </td><td> Value </td></tr>
+</table>
+<p>|---|---|</p>
+<table>
+<tr><td> Document ID </td><td> SPEC-FC-001 </td></tr>
+<tr><td> Project </td><td> PBOC National Fuel Card </td></tr>
+<tr><td> Customer </td><td> National Fuel Co. </td></tr>
+<tr><td> Contact </td><td> - </td></tr>
+<tr><td> Revision </td><td> 1.0 </td></tr>
+<tr><td> Date </td><td> 2026-12-10 </td></tr>
+</table>
+<h2>1. Overview</h2>
+<p>**PBOC National Fuel Card** for **National Fuel Co.**: 500,000 pcs batch of PVC credit-size, ISO/IEC 7810 ID-1, 80 kHz contact with the following applications: Fuel e-purse (on-line), Off-line emergency credit.</p>
+<h2>2. Physical</h2>
+<p class='item'>&#8226; Form factor: PVC credit-size, ISO/IEC 7810 ID-1, 80 kHz contact</p>
+<p class='item'>&#8226; Batch size: 500,000</p>
+<p class='item'>&#8226; Packaging: Shrink-wrapped strips of 10, 1000 per carton, tamper-evident seal</p>
+<p class='item'>&#8226; Delivery Location: Customer data center, secure logistics</p>
+<p class='item'>&#8226; Delivery SLA: 4 weeks after key material exchange</p>
+<h2>3. Chip & Secure Element</h2>
+<table>
+<tr><td> Field </td><td> Value </td></tr>
+</table>
+<p>|---|---|</p>
+<table>
+<tr><td> Vendor </td><td> Faraday F105A class </td></tr>
+<tr><td> Family / model </td><td> Fudan/Faraday PBOC silicon </td></tr>
+<tr><td> Operating system </td><td> PBOC-3.0 OS, 64 KB EEPROM </td></tr>
+<tr><td> Memory </td><td> 64 KB </td></tr>
+<tr><td> Security evaluation </td><td> CC EAL4+ targeted evaluation </td></tr>
+<tr><td> Interface </td><td> ISO/IEC 7816-3 contact </td></tr>
+</table>
+<h2>4. Application set & AID plan</h2>
+<table>
+<tr><td> Applet </td><td> AID </td><td> AID (hex) </td><td> Bytes </td><td> Standard </td><td> Version </td><td> Footprint </td></tr>
+</table>
+<p>|---|---|---|---|---|---|---|</p>
+<table>
+<tr><td> Fuel e-purse (on-line) </td><td> A000000333010101 </td><td> A0 00 00 03 33 01 01 01 </td><td> 8 </td><td> PBOC MR / CN 3.0 </td><td> 1.1 </td><td> 32 KB </td></tr>
+<tr><td> Off-line emergency credit </td><td> A000000333010102 </td><td> A0 00 00 03 33 01 01 02 </td><td> 8 </td><td> PBOC off-line emergency </td><td> 1.1 </td><td> 8 KB </td></tr>
+</table>
+<h2>5. Security & key management</h2>
+<p class='item'>&#8226; **Key injection**: HSM-based, per-batch key schedule, two-person rule</p>
+<p class='item'>&#8226; **Master keys**: Generated at card factory, distributed to issuer host</p>
+<p class='item'>&#8226; **PIN policy**: 3 attempts then permanent block</p>
+<h2>6. Personalization</h2>
+<table>
+<tr><td> Field </td><td> Source </td><td> Location </td></tr>
+</table>
+<p>|---|---|---|</p>
+<table>
+<tr><td> Card PAN (85B8) </td><td> Issuer PAN pool, 12..16 digits </td><td> RFU 5F20 </td></tr>
+<tr><td> Card number / serial </td><td> Unique per card </td><td> EF 0x03 </td></tr>
+<tr><td> PIN (3 attempts) </td><td> Encrypted with card PIN key at P1 </td><td> PIN EF </td></tr>
+<tr><td> Cardholder name </td><td> Operator data, BCD </td><td> 5F20 </td></tr>
+</table>
+<h2>7. Certification scope</h2>
+<p class='item'>&#8226; PBOC</p>
+<p class='item'>&#8226; Common Criteria</p>
+<h2>8. Test plan</h2>
+<p class='item'>1. PBOC MR transaction test cases: cash, non-cash, off-line + on-line PIN</p>
+<p class='item'>2. CC EAL evaluation evidence pack (SD/SFR + TOE test log)</p>
+<p class='item'>3. PIN: 3-fail block policy enforced (unblock vector verified per policy)</p>
+<p class='item'>4. PIN: verify/change/unblock flows return expected status words</p>
+<p class='item'>5. Applet 'Fuel e-purse (on-line)': functional test cases per PBOC MR / CN 3.0</p>
+<p class='item'>6. Applet 'Off-line emergency credit': functional test cases per PBOC off-line emergency</p>
+<p class='item'>7. 100% ATR conformance check on the production line</p>
+<p class='item'>8. 100% personalization verification (read-back + hash of critical fields)</p>
+<p class='item'>9. Sample audit rate: >= 1% full conformance suite on shipped batches</p>
+<p class='item'>10. ESD/handling witness batch retained for 12 months</p>
+<h2>9. Review & approval</h2>
+<table>
+<tr><td> Role </td><td> Name </td><td> Sign-off </td><td> Date </td></tr>
+</table>
+<p>|---|---|---|---|</p>
+<table>
+<tr><td> Engineering </td><td>  </td><td>  </td><td>  </td></tr>
+<tr><td> Quality </td><td>  </td><td>  </td><td>  </td></tr>
+<tr><td> Customer </td><td>  </td><td>  </td><td>  </td></tr>
+</table>
+<hr/>
+<p>*Generated by SmartCart production tooling - 2026-12-10 22:48*</p></body></html>

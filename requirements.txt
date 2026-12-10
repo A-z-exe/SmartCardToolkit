@@ -1,5 +1,8 @@
-# Runtime
+# Runtime (reader / PC/SC). The GUI degrades gracefully if this is missing.
 pyscard>=2.0
 
+# Testing
+pytest>=7
+
 # Build only (single-file exe)
-# pyinstaller
+pyinstaller>=6

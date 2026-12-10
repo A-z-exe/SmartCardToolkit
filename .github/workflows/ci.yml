@@ -1,0 +1,79 @@
+# SmartCart toolkit CI: run the test suite on every push/PR and build the
+# Windows single-file exe on tags and manual dispatch.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: pytest (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt
+      - name: Unit tests
+        run: python -m pytest -v
+      - name: Smoke CLIs
+        run: |
+          python -m carddb identify "3B9F960080C7C0000001013146500000" --top 3
+          python -m cardproduction new --template emv_bank_card --out /tmp/spec.json
+          python -m cardproduction generate --in /tmp/spec.json --out /tmp/spec.html
+
+  build-exe:
+    name: Windows exe
+    runs-on: windows-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install build deps
+        run: python -m pip install --upgrade pip pyinstaller>=6
+      - name: Run unit tests (Windows)
+        run: python -m pytest -v
+      - name: Build single-file exe
+        run: pyinstaller --noconfirm SmartCart1_v2.spec
+      - name: Smoke-launch the exe
+        run: |
+          Start-Process -FilePath "dist\SmartCart1_v2.exe" -ArgumentList "" -PassThru |
+            ForEach-Object { Start-Sleep -Seconds 3; if (-not $_.HasExited) { "GUI launched OK" } }
+      - name: Upload exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SmartCart1_v2-windows
+          path: dist\SmartCart1_v2.exe
+
+  release:
+    name: Publish release (tag only)
+    runs-on: windows-latest
+    needs: [test, build-exe]
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SmartCart1_v2-windows
+          path: dist
+      - name: Create GitHub Release
+        run: |
+          $body = "SmartCart v3 - ACR38 GUI, card library (1000+ models) and production spec sheets."
+          gh release create "${{ github.ref_name }}" "dist/SmartCart1_v2.exe" `
+            -t "${{ github.ref_name }}" -f -n "$body"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

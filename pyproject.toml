@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smartcard-toolkit"
+version = "1.0.0"
+description = "Smart-card PC/SC simulator, a 1000+ model card-identification library, and a production spec-sheet generator."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "SmartCart Toolkit" }]
+keywords = ["pcsc", "iso7816", "smartcard", "java-card", "jcop",
+            "pboc", "emv", "atc", "card-identification", "python"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: System :: Hardware",
+    "License :: OSI Approved :: MIT License",
+]
+# Runtime needs only pyscard; the pure modules (cardlib, carddb, cardproduction)
+# work with the standard library alone, so the toolkit degrades gracefully.
+dependencies = ["pyscard>=2.0"]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+build = ["pyinstaller>=6"]
+
+[project.scripts]
+smartcard-db = "carddb.cli:main"
+smartcard-spec = "cardproduction.cli:main"
+
+[project.gui-scripts]
+smartcard-gui = "smartcart1:main"
+
+[tool.setuptools]
+py-modules = ["cardlib", "smartcart1"]
+packages = ["carddb", "cardproduction"]
+
+[tool.setuptools.package-data]
+carddb = ["catalog.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
