@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "smartcard-toolkit"
-version = "1.0.0"
+version = "1.0.2"
 description = "Smart-card PC/SC simulator, a 1000+ model card-identification library, and a production spec-sheet generator."
 readme = "README.md"
 requires-python = ">=3.9"
