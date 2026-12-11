@@ -1133,7 +1133,7 @@ class SmartCardApp:
         if sw1 == 0x61 and sw2 and sw2 > 0:
             d2, s1, s2 = c.transmit([0x00, 0xC0, 0x00, 0x00, sw2])
             data, sw1, sw2 = d2, s1, s2
-        return bytes(data), sw1, sw2
+        return data, sw1, sw2
 
     @staticmethod
     def _is_card_reset(exc):
@@ -1184,7 +1184,8 @@ class SmartCardApp:
             data, sw1, sw2 = self._send(c, apdu)
         name = sw_name(sw1, sw2)
         line = "%s %s -> SW=%02X%02X (%s) DATA=%s" % (
-            label, toHexString(apdu), sw1, sw2, name, toHexString(data))
+            label, toHexString(list(apdu)), sw1, sw2, name,
+            toHexString(list(data)))
         self.log(line)
         return bytes(data), sw1, sw2
 
