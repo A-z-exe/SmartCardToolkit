@@ -81,6 +81,6 @@ jobs:
         run: |
           $body = "SmartCard Toolkit v3 - ACR38 GUI, 1000+ model card library and production spec sheets."
           gh release create "${{ github.ref_name }}" "dist/SmartCardToolkit.exe" `
-            -t "${{ github.ref_name }}" -f -n "$body"
+            -t "${{ github.ref_name }}" -n "$body"
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
