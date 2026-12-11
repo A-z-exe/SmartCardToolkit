@@ -1637,7 +1637,7 @@ class SmartCardApp:
         d = tk.Toplevel(self.root)
         d.configure(bg=THEME["BG"])
         d.title("Card PIN / Password - %s" % self.module.get())
-        d.geometry("400x270")
+        d.geometry("420x330")
         d.transient(self.root)
         d.grab_set()
         d.protocol("WM_DELETE_WINDOW", lambda: self._close_pin(d))
@@ -1651,23 +1651,50 @@ class SmartCardApp:
         row2 = ttk.Frame(d); row2.pack(fill=tk.X, padx=14, pady=(6, 0))
         ttk.Label(row2, text="P2:", width=8).pack(side=tk.LEFT)
         p2 = ttk.Entry(row2, width=6); p2.pack(side=tk.LEFT); p2.insert(0, "00")
-        fmt = tk.StringVar(value="ASCII")
-        ttk.Radiobutton(row2, text="ASCII", variable=fmt, value="ASCII").pack(side=tk.LEFT, padx=4)
-        ttk.Radiobutton(row2, text="HEX", variable=fmt, value="HEX").pack(side=tk.LEFT)
+        fmt = tk.StringVar(value="PBOC")
+        ttk.Radiobutton(row2, text="PBOC block", variable=fmt, value="PBOC",
+                        command=lambda: refresh_prev()).pack(side=tk.LEFT, padx=4)
+        ttk.Radiobutton(row2, text="ASCII", variable=fmt, value="ASCII",
+                        command=lambda: refresh_prev()).pack(side=tk.LEFT, padx=4)
+        ttk.Radiobutton(row2, text="HEX", variable=fmt, value="HEX",
+                        command=lambda: refresh_prev()).pack(side=tk.LEFT)
+        prev = ttk.Label(d, text="data: -", style="Status.TLabel")
+        prev.pack(anchor="w", padx=14, pady=(6, 0))
         ttk.Label(d, text="Wrong PIN may decrement the retry counter and lock the card.",
                   foreground=THEME["WARN"], wraplength=340).pack(anchor="w", padx=14, pady=8)
 
-        def do_verify():
+        def build_block():
+            """Return the VERIFY data field for the selected format."""
             raw = pin.get().strip()
             if not raw:
-                messagebox.showerror("PIN", "Enter a PIN.", parent=d)
-                return
+                raise ValueError("Enter a PIN.")
+            if fmt.get() == "PBOC":
+                digits = raw.replace(" ", "")
+                if not digits.isdigit() or not (4 <= len(digits) <= 12):
+                    raise ValueError("PBOC PIN must be 4 to 12 digits.")
+                nib = [int(c) for c in digits]
+                body = [0x20 | len(nib)]        # format 2 + PIN length
+                for i in range(0, len(nib), 2):
+                    lo = nib[i + 1] if i + 1 < len(nib) else 0xF
+                    body.append((nib[i] << 4) | lo)
+                body += [0xFF] * (8 - len(body))  # pad to 8 bytes
+                return bytes(body[:8])
+            if fmt.get() == "HEX":
+                return bytes.fromhex(raw.replace(" ", ""))
+            return raw.encode("ascii")
+
+        def refresh_prev():
             try:
+                prev.configure(text="data: " + toHexString(list(build_block())))
+            except Exception:
+                prev.configure(text="data: -")
+
+        pin.bind("<KeyRelease>", lambda e: refresh_prev())
+
+        def do_verify():
+            try:
+                pb = build_block()
                 pv = int(p2.get().strip() or "00", 16)
-                if fmt.get() == "HEX":
-                    pb = bytes.fromhex(raw.replace(" ", ""))
-                else:
-                    pb = raw.encode("ascii")
                 apdu = [0x00, 0x20, 0x00, pv, len(pb)] + list(pb)
                 data, s1, s2 = self._tx(apdu, "VERIFY PIN")
                 if s1 == 0x90 and s2 == 0x00:
@@ -1681,6 +1708,17 @@ class SmartCardApp:
                     messagebox.showwarning("PIN", "Wrong PIN. Tries left: %d" % (s2 & 0x0F), parent=d)
                 elif s1 == 0x69 and s2 == 0x83:
                     messagebox.showerror("PIN", "Card / PIN blocked (6983).", parent=d)
+                elif s1 == 0x94:
+                    hint = {0x00: "no EF/application selected",
+                            0x03: "data inconsistent with command - PIN block format wrong",
+                            0x05: "record not found"}.get(s2, "file/data error")
+                    messagebox.showwarning(
+                        "PIN", "SW=%02X%02X: %s.\n\nTry the 'PBOC block' format "
+                        "(2N + digits + FF padding), P2=00." % (s1, s2, hint), parent=d)
+                elif s1 == 0x6A and s2 == 0x86:
+                    messagebox.showwarning(
+                        "PIN", "SW=6A86: this application accepts P2=00 only "
+                        "(P1=00, P2=00).", parent=d)
                 else:
                     messagebox.showwarning("PIN", "Response: %02X%02X (%s)" % (s1, s2, sw_name(s1, s2)), parent=d)
             except Exception as e:
