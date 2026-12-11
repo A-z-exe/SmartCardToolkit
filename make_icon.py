@@ -121,7 +121,9 @@ def draw_icon(size):
 
     # ---- blue rim (outer shield) -----------------------------------------
     rim, rim_mask = _masked_fill(size, outline, _vgrad(size, RIM_TOP, RIM_BOT))
-    img = Image.alpha_composite(img, rim.convert("RGBA"))
+    rim_rgba = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    rim_rgba.paste(rim, (0, 0), rim_mask)
+    img = Image.alpha_composite(img, rim_rgba)
 
     # ---- light face (inset shield) --------------------------------------
     iw, ih = w * 0.86, h * 0.86
