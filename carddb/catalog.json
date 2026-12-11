@@ -4956,17 +4956,20 @@
   "confidence": "exact"
  },
  {
-  "atrs": [],
-  "model": "Iran fuel card (PBOC-based, deactivated example)",
+  "atrs": [
+   "3B7C1800008688000001E623D3550181C2",
+   "3B7C1800008688"
+  ],
+  "model": "Iran fuel card (PBOC-based)",
   "vendor": "NIOC / issuer",
   "family": "PBOC / national fuel scheme",
-  "kind": "Fuel payment card (AID-identified)",
+  "kind": "Fuel payment card (PBOC applets)",
   "memory": "",
   "os": "PBOC-like OS",
   "security": "Issuer SAM keys",
-  "notes": "AID-discovered applet; blocked cards answer 93xx",
+  "notes": "ASCII-named applets (Iran fuel card / E-purse for fuel / Vehicle card / Admin for fuel). VERIFY accepts P2=00 only; a blocked PIN answers 6983.",
   "aid": "",
-  "confidence": "family"
+  "confidence": "exact"
  },
  {
   "atrs": [

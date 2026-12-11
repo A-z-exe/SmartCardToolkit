@@ -64,6 +64,14 @@ def sw_name(sw1, sw2):
     if sw1 == 0x63 and (sw2 & 0xF0) == 0xC0:
         return "Wrong PIN, tries left: %d" % (sw2 & 0x0F)
     if sw1 == 0x94:
+        text = {
+            0x00: "No EF / PIN reference selected",
+            0x01: "Address out of range / invalidated",
+            0x02: "Out of range",
+            0x03: "No PIN reference / PIN data rejected",
+        }.get(sw2)
+        if text:
+            return "94%02X - %s" % (sw2, text)
         return "Proprietary 94%02X (PIN / auth)" % sw2
     if sw1 == 0x93:
         return "Proprietary 93%02X (card blocked / out of service)" % sw2

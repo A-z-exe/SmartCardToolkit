@@ -84,6 +84,51 @@ def carddb_match_lines(atr_hex, aids=()):
         return []
 
 
+def pin_sw_advice(s1, s2):
+    """Interpret a VERIFY response, never telling the user to keep retrying.
+
+    Returns ``(kind, title, text)`` where kind is one of ``ok``, ``wrong``,
+    ``blocked``, ``unsupported``, ``length`` or ``other``. Pure function so
+    the wording and the "stop retrying" rules are unit-testable without Tk.
+    """
+    s1 &= 0xFF
+    s2 &= 0xFF
+    if (s1, s2) == (0x90, 0x00):
+        return ("ok", "PIN", "PIN correct (9000). Chip reading unlocked.")
+    if s1 == 0x63 and (s2 & 0xF0) == 0xC0:
+        return ("wrong", "PIN",
+                "Wrong PIN. Tries left: %d" % (s2 & 0x0F))
+    if (s1, s2) == (0x69, 0x83):
+        return ("blocked", "PIN blocked",
+                "The chip reports 6983: the PIN retry counter is exhausted.\n\n"
+                "Only the issuer can unblock or reissue this card. Do NOT send\n"
+                "further VERIFY commands - read-only analysis is still safe.")
+    if (s1, s2) == (0x67, 0x00):
+        return ("length", "Wrong length",
+                "The card rejected the data length (6700). This application does\n"
+                "not accept an ISO 9564 format-2 (8-byte) PIN block.\n\n"
+                "Do not keep trying PIN formats: on this card family the 4-digit\n"
+                "password is usually an online fuel-service password, not a chip PIN.")
+    if s1 == 0x94:
+        return ("unsupported", "No chip PIN",
+                "SW=%02X%02X: this application publishes no usable ISO PIN\n"
+                "reference. It is NOT asking for a PIN, so do not retry -\n"
+                "read-only analysis is safe." % (s1, s2))
+    if (s1, s2) == (0x6A, 0x86):
+        return ("other", "PIN",
+                "SW=6A86: incorrect P1/P2. This application accepts P2=00 only.")
+    if (s1, s2) == (0x6A, 0x88):
+        return ("unsupported", "No chip PIN",
+                "SW=6A88: referenced PIN data not found. This card has no\n"
+                "on-chip PIN for this application; do not retry.")
+    if s1 in (0x69, 0x62):
+        return ("other", "Authentication required",
+                "SW=%02X%02X (%s). The application needs authentication that this\n"
+                "reader cannot provide (issuer SAM/keys); retrying the PIN will not help."
+                % (s1, s2, sw_name(s1, s2)))
+    return ("other", "PIN", "Response: %02X%02X (%s)" % (s1, s2, sw_name(s1, s2)))
+
+
 def now():
     return datetime.now().strftime("%H:%M:%S")
 
@@ -500,6 +545,8 @@ class SmartCardApp:
         self.selected_app = None
         self.pin_ok = False
         self.pin_dialog_open = False
+        self.pin_required = False
+        self.pin_blocked = False
 
         self._build()
         self.root.after(250, self._poll)
@@ -1083,6 +1130,9 @@ class SmartCardApp:
     def _on_insert(self):
         P = THEME
         self.card_present = True
+        self.pin_ok = False
+        self.pin_required = False
+        self.pin_blocked = False
         self.card_lbl.configure(text="Card: INSERTED", foreground=P["OK"])
         self._set_status("card in reader", "ok")
         self.log("Card inserted.")
@@ -1118,6 +1168,8 @@ class SmartCardApp:
         self.apps = []
         self.selected_app = None
         self.pin_ok = False
+        self.pin_required = False
+        self.pin_blocked = False
         self.canvas.card_at = 0.0
         self.canvas.draw()
         self.chip_view.set_card("", False)
@@ -1194,6 +1246,19 @@ class SmartCardApp:
         apdu = [0x00, 0xA4, 0x04, 0x00, len(aid)] + list(aid)
         return self._tx(apdu, label)
 
+    def _is_fuel_pboc(self):
+        """True for the Iranian PBOC fuel-card family seen in the field.
+
+        Its applets are ASCII-named and its VERIFY command is non-EMV: P2=00
+        is accepted, but an 8-byte ISO 9564 block is rejected with 6700 and
+        only a short (4-byte) password is accepted. The retry counter is
+        small, so this family must be treated as read-only by default."""
+        atr = (self.atr or "").replace(" ", "").upper()
+        if atr.startswith("3B7C1800008688"):
+            return True
+        names = " ".join(n for n, _l, _a in (self.apps or [])).lower()
+        return "for fuel" in names or "fuel card" in names
+
     def _analyse(self):
         """Read MF, PSE and PBOC records."""
         if not self.card_present and not self.conn:
@@ -1225,12 +1290,13 @@ class SmartCardApp:
     def analyse_card(self):
         try:
             self.log("=== Card analysis started ===")
-            # catalog headline in the detail pane (best matches from library)
+            apps = self._analyse()
+            # Identify after discovery so the AIDs (the strongest signal) are used.
             if _CARDB is not None and self.atr:
-                top = carddb_match_lines(self.atr)
+                aids = [aid for _n, _l, aid in apps]
+                top = carddb_match_lines(self.atr, aids)
                 if top:
                     self.log("Card library: " + top[0])
-            apps = self._analyse()
             for w in list(self.apps_frame.children.values()):
                 w.destroy()
             if not apps:
@@ -1265,10 +1331,18 @@ class SmartCardApp:
                 lines.append("  - %s | %s | AID=%s" % (name, label, toHexString(list(aid))))
             lines += ["", "GET DATA (CLA=00) -> 6E00 : CLA not supported.",
                       "Protected fields require CLA=80 + SAM/terminal authentication (not available)."]
+            if self._is_fuel_pboc():
+                lines += ["", "NOTE - PBOC fuel card detected (read-only mode recommended).",
+                          "  Applets: ASCII DF names discovered through the PSE.",
+                          "  VERIFY: P2=00 only; an 8-byte ISO PIN block -> 6700 (wrong length).",
+                          "  A blocked PIN answers 6983. The retry counter is small, so",
+                          "  do not brute-force; use the 'Enter PIN' button only with the",
+                          "  exact PIN and data format supplied by the issuer."]
+                self.log("Fuel PBOC card: read-only mode recommended; VERIFY can block the PIN.")
             self._detail("\n".join(lines))
             self.nb.select(1)
             self.log("=== Card analysis finished ===")
-            if apps:
+            if apps and self.pin_required:
                 self._maybe_pin()
         except Exception as e:
             self.log("Analysis error: %s\n%s" % (e, traceback.format_exc()))
@@ -1586,9 +1660,26 @@ class SmartCardApp:
                    toHexString(list(d)), ""]
             if d:
                 txt += ["Parsed TLV:", self._fmt_tlv(d)]
-            if s1 == 0x69 and s2 in (0x82, 0x85) or s1 == 0x94:
+            if (s1, s2) == (0x69, 0x83):
+                self.pin_blocked = True
+                txt += ["", "*** PIN / AUTHENTICATION BLOCKED (6983) ***",
+                        "The PIN retry counter is exhausted. Only the issuer can",
+                        "unblock or reissue this card. Do not send further VERIFY."]
+                self._detail("\n".join(txt))
+                messagebox.showerror(
+                    "PIN blocked",
+                    "This card reports 6983 (PIN blocked).\n\n"
+                    "VERIFY cannot succeed until the issuer unblocks it.\n"
+                    "Only read-only commands will be sent from now on.")
+            elif s1 == 0x94:
+                txt += ["", "SELECT returned %s." % sw_name(s1, s2),
+                        "This applet publishes no ISO PIN reference. A 94xx here",
+                        "is NOT a request for a PIN; read-only analysis is safe."]
+                self._detail("\n".join(txt))
+            elif s1 == 0x69 and s2 in (0x82, 0x85):
+                self.pin_required = True
                 txt += ["", "*** THIS APPLICATION REQUIRES AUTHENTICATION ***",
-                        "The card reported a security / PIN condition. Use 'Enter PIN' to unlock."]
+                        "The card reported a security condition. Use 'Enter PIN' to unlock."]
                 self._detail("\n".join(txt))
                 messagebox.showinfo("Password required",
                                     "The selected section has a password.\nIts algorithm/application requires authentication.")
@@ -1624,8 +1715,15 @@ class SmartCardApp:
         d.destroy()
 
     def _maybe_pin(self):
-        """Open the password box if the PIN has not been verified yet."""
-        if self.pin_ok or self.pin_dialog_open:
+        """Open the password box only when the card actually asked for it.
+
+        A 94xx response means "no PIN reference", not "enter a PIN". Auto-
+        prompting on every analysed card (especially a fuel card with a tiny
+        retry counter) risks locking the PIN, so the user must either click
+        'Enter PIN' or trigger a real 6982/6985 security condition."""
+        if self.pin_ok or self.pin_blocked or self.pin_dialog_open:
+            return
+        if not self.pin_required:
             return
         self.root.after(200, self.pin_dialog)
 
@@ -1697,30 +1795,30 @@ class SmartCardApp:
                 pv = int(p2.get().strip() or "00", 16)
                 apdu = [0x00, 0x20, 0x00, pv, len(pb)] + list(pb)
                 data, s1, s2 = self._tx(apdu, "VERIFY PIN")
-                if s1 == 0x90 and s2 == 0x00:
+                kind, title, text = pin_sw_advice(s1, s2)
+                if kind == "ok":
                     self.pin_ok = True
                     self.log("PIN OK - chip reading unlocked.")
-                    messagebox.showinfo("PIN", "PIN correct (9000). Chip reading unlocked.", parent=d)
+                    messagebox.showinfo(title, text, parent=d)
                     self._close_pin(d)
                     if self.selected_app:
                         self._open_app(*self.selected_app)
-                elif s1 == 0x63 and (s2 & 0xF0) == 0xC0:
-                    messagebox.showwarning("PIN", "Wrong PIN. Tries left: %d" % (s2 & 0x0F), parent=d)
-                elif s1 == 0x69 and s2 == 0x83:
-                    messagebox.showerror("PIN", "Card / PIN blocked (6983).", parent=d)
-                elif s1 == 0x94:
-                    hint = {0x00: "no EF/application selected",
-                            0x03: "data inconsistent with command - PIN block format wrong",
-                            0x05: "record not found"}.get(s2, "file/data error")
-                    messagebox.showwarning(
-                        "PIN", "SW=%02X%02X: %s.\n\nTry the 'PBOC block' format "
-                        "(2N + digits + FF padding), P2=00." % (s1, s2, hint), parent=d)
-                elif s1 == 0x6A and s2 == 0x86:
-                    messagebox.showwarning(
-                        "PIN", "SW=6A86: this application accepts P2=00 only "
-                        "(P1=00, P2=00).", parent=d)
-                else:
-                    messagebox.showwarning("PIN", "Response: %02X%02X (%s)" % (s1, s2, sw_name(s1, s2)), parent=d)
+                    return
+                if kind == "blocked":
+                    # Hard stop: never auto-open this dialog again for this card.
+                    self.pin_blocked = True
+                    self.log("*** PIN BLOCKED (6983) - no further VERIFY ***")
+                    messagebox.showerror(title, text, parent=d)
+                    self._close_pin(d)
+                    return
+                if kind == "unsupported":
+                    self.log("VERIFY unsupported on this application (%02X%02X)." % (s1, s2))
+                    messagebox.showinfo(title, text, parent=d)
+                    return
+                if kind == "wrong":
+                    messagebox.showwarning(title, text, parent=d)
+                    return
+                messagebox.showwarning(title, text, parent=d)
             except Exception as e:
                 messagebox.showerror("PIN", str(e), parent=d)
 
@@ -1734,8 +1832,12 @@ class SmartCardApp:
         if m == "nfc":
             messagebox.showinfo("NFC", "Contactless module selected. This reader is contact-based; "
                                 "NFC simulation is visual only.")
-        # Password-protected card types: show the PIN box right after selection
-        self._maybe_pin()
+        # Password-protected card types: show the PIN box right after selection.
+        # The PBOC fuel card is excluded: its VERIFY is non-EMV and has a small
+        # retry counter, so it stays manual (use the 'Enter PIN' button).
+        if m in ("fuel", "phone", "sim") and not self._is_fuel_pboc():
+            self.pin_required = True
+            self._maybe_pin()
 
     # ---------------- write (blank / owned cards only) ----------------
     def _hexval(self, text, name):
