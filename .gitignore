@@ -21,3 +21,6 @@ pcsc-*.ps1
 .idea/
 Thumbs.db
 Desktop.ini
+
+# brand kit build output
+out/
