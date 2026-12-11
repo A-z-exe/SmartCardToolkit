@@ -1088,11 +1088,9 @@ class SmartCardApp:
         self.log("Card inserted.")
         self.nb.select(0)
         self.canvas.animate_insert(done=lambda: self.analyse_card())
-        # read ATR immediately
+        # read ATR immediately (fresh handle: an old one may be stale/reset)
         try:
-            c = self.conn or self._open()
-            self.conn = c
-            self.atr = toHexString(c.getATR())
+            c = self._reconnect(self.conn)  # also refreshes self.atr
             self.atr_lbl.configure(text="ATR: " + self.atr)
             self.proto_lbl.configure(text="Protocol: T=0" if HAS_PYSCARD else "Protocol: --")
             lib = carddb_match_lines(self.atr)
@@ -1111,6 +1109,11 @@ class SmartCardApp:
         self.card_lbl.configure(text="Card: REMOVED", foreground=P["TEXT_DIM"])
         self._set_status("no card", "idle")
         self.log("Card removed.")
+        try:
+            if self.conn is not None:
+                self.conn.disconnect()
+        except Exception:
+            pass
         self.conn = None
         self.apps = []
         self.selected_app = None
@@ -1124,14 +1127,61 @@ class SmartCardApp:
         self._detail("Card removed - no data.")
 
     # ---------------- APDU helpers (no-Le workaround) ----------------
-    def _tx(self, apdu, label=""):
-        """Send an APDU as-is, then chase 61xx with GET RESPONSE."""
-        c = self.conn or self._open()
-        self.conn = c
+    def _send(self, c, apdu):
+        """Transmit one APDU, chasing 61xx with GET RESPONSE."""
         data, sw1, sw2 = c.transmit(list(apdu))
         if sw1 == 0x61 and sw2 and sw2 > 0:
             d2, s1, s2 = c.transmit([0x00, 0xC0, 0x00, 0x00, sw2])
             data, sw1, sw2 = d2, s1, s2
+        return bytes(data), sw1, sw2
+
+    @staticmethod
+    def _is_card_reset(exc):
+        """True when PC/SC reports the card was reset (share state stale)."""
+        s = str(exc).lower()
+        return ("has been reset" in s or "0x80100068" in s
+                or "reset card" in s)
+
+    def _reconnect(self, old=None):
+        """Recover from SCARD_W_RESET_CARD: drop the stale handle, reopen.
+
+        A reset (reader power cycle, idle timeout, reinsert, driver reset)
+        invalidates the shared card handle; every later transmit fails with
+        SCARD_W_RESET_CARD (0x80100068) until a fresh connection is made."""
+        try:
+            if old is not None:
+                old.disconnect()
+        except Exception:
+            pass
+        self.conn = None
+        try:
+            c = self._open()
+            self.atr = toHexString(c.getATR())
+            self.conn = c
+            self.card_present = True
+            self.atr_lbl.configure(text="ATR: " + self.atr)
+            self._set_status("card in reader", "ok")
+            return c
+        except Exception as e:
+            self.card_present = False
+            self._set_status("card reset - reinsert", "warn")
+            raise RuntimeError(
+                "Card was reset or removed. Reinsert the card and run the "
+                "analysis again. (%s)" % e)
+
+    def _tx(self, apdu, label=""):
+        """Send an APDU as-is; retry once after a card reset."""
+        c = self.conn or self._open()
+        self.conn = c
+        try:
+            data, sw1, sw2 = self._send(c, apdu)
+        except Exception as e:
+            if not self._is_card_reset(e):
+                raise
+            self.log("%s: card was reset - reconnecting and retrying."
+                     % (label or "APDU"))
+            c = self._reconnect(c)
+            data, sw1, sw2 = self._send(c, apdu)
         name = sw_name(sw1, sw2)
         line = "%s %s -> SW=%02X%02X (%s) DATA=%s" % (
             label, toHexString(apdu), sw1, sw2, name, toHexString(data))
