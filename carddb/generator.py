@@ -376,12 +376,30 @@ for aid, model, vendor in emv_apps:
                      "Payment applet (AID-identified)", "", "EMV",
                      "Issuer keys", "Identified by AID", aid=aid, confidence="exact"))
 
-# Iran fuel card family (AID-identified, discovered in the field)
-CATALOG.append(E([], "Iran fuel card (PBOC-based, deactivated example)",
-                 "NIOC / issuer", "PBOC / national fuel scheme",
-                 "Fuel payment card (AID-identified)", "", "PBOC-like OS",
-                 "Issuer SAM keys", "AID-discovered applet; blocked cards answer 93xx",
-                 aid="", confidence="family"))
+# Iran fuel card family (ATR + AID identified, discovered in the field)
+CATALOG.append(E(["3B7C1800008688000001E623D3550181C2", "3B7C1800008688"],
+                "Iran fuel card (PBOC-based)",
+                "NIOC / issuer", "PBOC / national fuel scheme",
+                "Fuel payment card (PBOC applets)", "", "PBOC-like OS",
+                "Issuer SAM keys",
+                "ASCII-named applets (Iran fuel card / E-purse for fuel / "
+                "Vehicle card / Admin for fuel). VERIFY accepts P2=00 only; "
+                "a blocked PIN answers 6983.",
+                confidence="exact"))
+
+# Chinese PBOC COS CPU chips (export programs, e.g. Iran fuel card)
+CATALOG.append(E(["3B7C1800008688"],
+                "China PBOC COS chip (Fudan / Eastcompeace / Watchdata class)",
+                "Fudan / Eastcompeace / Watchdata (China)", "PBOC payment",
+                "CPU card (PBOC COS)", "various", "PBOC COS",
+                "Issuer SAM keys",
+                "Chinese PBOC COS CPU chip family. ATR prefix 3B7C1800008688 "
+                "(3B 7C 18 00 00 86 88) observed on chips exported to Iran's "
+                "fuel card program. The ATR does not name the die; confirm "
+                "the vendor (Fudan FM, Eastcompeace, Watchdata, Hengbao, "
+                "Hua Hong) with the issuer. See 'Iran fuel card "
+                "(PBOC-based)' for the exact observed ATR.",
+                confidence="family"))
 
 # ----------------------------------------------- sector / operator variants
 # Operator-branded SIMs and transit cards sweep the catalog well past 1000

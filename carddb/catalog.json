@@ -4973,6 +4973,21 @@
  },
  {
   "atrs": [
+   "3B7C1800008688"
+  ],
+  "model": "China PBOC COS chip (Fudan / Eastcompeace / Watchdata class)",
+  "vendor": "Fudan / Eastcompeace / Watchdata (China)",
+  "family": "PBOC payment",
+  "kind": "CPU card (PBOC COS)",
+  "memory": "various",
+  "os": "PBOC COS",
+  "security": "Issuer SAM keys",
+  "notes": "Chinese PBOC COS CPU chip family. ATR prefix 3B7C1800008688 (3B 7C 18 00 00 86 88) observed on chips exported to Iran's fuel card program. The ATR does not name the die; confirm the vendor (Fudan FM, Eastcompeace, Watchdata, Hengbao, Hua Hong) with the issuer. See 'Iran fuel card (PBOC-based)' for the exact observed ATR.",
+  "aid": "",
+  "confidence": "family"
+ },
+ {
+  "atrs": [
    "3B81",
    "3B82",
    "3B9F",
